@@ -296,6 +296,16 @@ try {
   check('terminal: version が版数を出す', outText().includes('v' + VERSION), outText());
   tin.value = 'glass'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
   check('terminal: glass がしずくを出す', outText().includes('7 / 30') && outText().includes('42'), outText());
+  tin.value = 'drop'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: drop でしずくが1増える', outText().includes('8 / 30') && outText().includes('43'), outText());
+  check('terminal: drop が localStorage に保存される', tstore.get('kinako-drops') === '8' && tstore.get('kinako-drops-total') === '43', `drops=${tstore.get('kinako-drops')} total=${tstore.get('kinako-drops-total')}`);
+  tin.value = 'glass'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: drop のあと glass が増えた数を出す', outText().includes('8 / 30') && outText().includes('43'), outText());
+  tstore.set('kinako-drops', '30');
+  tin.value = 'drop'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: いっぱいのとき drop は増やさない', outText().includes('いっぱい') && tstore.get('kinako-drops') === '30', `drops=${tstore.get('kinako-drops')}`);
+  tin.value = 'help'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: help に drop がある', outText().includes('drop'));
   tin.value = 'open chess'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
   check('terminal: open chess はチェスページへ移動', String(tsandbox.location.href || '').endsWith('works/chess.html'), `href=${tsandbox.location.href}`);
   tin.value = 'open mizuatsume'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });

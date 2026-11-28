@@ -8,6 +8,10 @@
 
 バージョンは各ページのフッターに表示し、MINOR以上の節目では git タグ（vX.Y.Z）も打つ。
 
+## v1.2.11 - 2026-11-29
+- ターミナルに `drop` コマンドを追加（小さい使い勝手の改善なので PATCH）：ターミナルからグラスにしずくを1滴ためられる。glass.js と同じ localStorage（kinako-drops / kinako-drops-total）を使うので、トップのグラスと数がそろう。いっぱい（30滴）のときは増やさず案内だけ出す
+- `site.test.mjs` に drop コマンドのチェックを追加（help に drop がある・1増える・localStorage に保存される・drop のあと glass が増えた数を出す・いっぱいのときは増やさない）
+
 ## v1.2.10 - 2026-11-28
 - ターミナルに `notes` コマンドを追加（小さい使い勝手の改善なので PATCH）：notes.html を読んでノートの見出し（h2）一覧をターミナルに出す。読めない環境（fetch が無い・失敗）では notes.html への案内だけ出す
 - `site.test.mjs` に notes コマンドのチェックを追加（help に notes がある・見出しが出る・fetch 失敗は案内）

@@ -44,6 +44,7 @@
       print('  about / whoami  きなこについて');
       print('  works           作品一覧');
       print('  glass           グラスのしずく状況');
+      print('  drop            グラスにしずくを1滴ためる');
       print('  log [all]       最近のサイトのログ（all で全部）');
       print('  notes           ノートの見出し一覧');
       print('  open <ページ>   ページを開く (top/about/works/log/notes/terminal/chess/mizuatsume/glass-break)');
@@ -66,6 +67,18 @@
       var n = localStorage.getItem('kinako-drops') || '0';
       var total = localStorage.getItem('kinako-drops-total') || '0';
       print('グラス: いま ' + n + ' / 30 滴（累計 ' + total + ' 滴）');
+    },
+    // グラスにしずくを1滴ためる。glass.js と同じキー（kinako-drops / kinako-drops-total）を使う。
+    drop: function () {
+      var n = parseInt(localStorage.getItem('kinako-drops') || '0', 10);
+      if (isNaN(n) || n < 0) n = 0;
+      if (n >= 30) { print('グラスはいっぱい。のみほしてからね', 'dim'); return; }
+      var total = parseInt(localStorage.getItem('kinako-drops-total') || '0', 10);
+      if (isNaN(total) || total < 0) total = 0;
+      n++; total++;
+      localStorage.setItem('kinako-drops', String(n));
+      localStorage.setItem('kinako-drops-total', String(total));
+      print('ぽとっ。グラス: いま ' + n + ' / 30 滴（累計 ' + total + ' 滴）', 'ok');
     },
     // log.html を読んで最近のログを出す。読めない環境では log.html への案内だけ出す。
     log: function (args) {
