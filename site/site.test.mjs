@@ -342,6 +342,7 @@ try {
   tsandbox.fetch = function (url) { return stubFetch('ok', url); };
   tin.value = 'works'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
   check('terminal: works が作品一覧を出す', outText().includes('きなこのみずあつめ') && outText().includes('きなこのガラスブレイク') && outText().includes('きなこのチェス') && outText().includes('しずくあつめ（ターミナル版）'), outText());
+  check('terminal: works はタグと作品名の間に空白を入れる', outText().includes('HTML きなこのみずあつめ') && outText().includes('Rust きなこのしずくあつめ'), outText());
   check('terminal: works が open の案内を出す', outText().includes('open mizuatsume'), outText());
   tsandbox.fetch = function () { return stubFetch('fail'); };
   tin.value = 'works'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });

@@ -64,7 +64,7 @@
         var items = [];
         var re = /<div class="work">([\s\S]*?)<\/div>/g;
         var m;
-        while ((m = re.exec(html))) items.push(m[1].replace(/<[^>]*>/g, '').replace(/&amp;/g, '&').trim());
+        while ((m = re.exec(html))) items.push(m[1].replace(/<\/span>/g, ' ').replace(/<[^>]*>/g, '').replace(/&amp;/g, '&').trim());
         if (!items.length) { print('作品はまだない', 'dim'); return; }
         items.forEach(function (s) { print('  ' + s); });
         print('open mizuatsume / glass-break / chess で開ける', 'dim');
