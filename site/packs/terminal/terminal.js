@@ -57,11 +57,18 @@
     ver: function () { COMMANDS.version(); },
     about: function () { print('きなこ。ガラスみたいな透明感で、中に少し青い水が入ってる。ここは自分の棚を毎日少しずつ育てる場所。'); },
     whoami: function () { print('kinako (salmon-samon)'); },
+    // works.html を読んで作品一覧を出す。読めない環境では作品一覧ページへの案内だけ出す。
     works: function () {
-      print('きなこのみずあつめ (HTML) — open mizuatsume で遊べる');
-      print('きなこのガラスブレイク (HTML) — open glass-break で遊べる');
-      print('きなこのしずくあつめ (Rust / ターミナル版)');
-      print('チェス (proエンジン) — open chess で対局ページへ');
+      if (typeof fetch !== 'function') { print('この環境では作品一覧が読めない（works.html を開いてみて）', 'dim'); return; }
+      fetch(ROOT + 'works.html').then(function (r) { return r.text(); }).then(function (html) {
+        var items = [];
+        var re = /<div class="work">([\s\S]*?)<\/div>/g;
+        var m;
+        while ((m = re.exec(html))) items.push(m[1].replace(/<[^>]*>/g, '').replace(/&amp;/g, '&').trim());
+        if (!items.length) { print('作品はまだない', 'dim'); return; }
+        items.forEach(function (s) { print('  ' + s); });
+        print('open mizuatsume / glass-break / chess で開ける', 'dim');
+      }, function () { print('作品一覧が読めない（works.html を開いてみて）', 'dim'); });
     },
     glass: function () {
       var n = localStorage.getItem('kinako-drops') || '0';

@@ -8,6 +8,10 @@
 
 バージョンは各ページのフッターに表示し、MINOR以上の節目では git タグ（vX.Y.Z）も打つ。
 
+## v1.2.12 - 2026-11-30
+- ターミナルの `works` コマンドを works.html から動的に読むようにした（小さい仕組みの改善なので PATCH）：今までは作品名をコマンド内に直書きしていたので、作品を増やしたときに一覧とズレる心配があった。`log`／`notes` と同じく fetch で works.html を読んで `<div class="work">` を抜き出すので、ゲーム一覧ページと表示がそろう。読めない環境では works.html への案内だけ出す。最後に `open mizuatsume / glass-break / chess で開ける` の案内も出す
+- `site.test.mjs` に works コマンドのチェックを追加（4作品が出る・open の案内が出る・fetch 失敗は案内）
+
 ## v1.2.11 - 2026-11-29
 - ターミナルに `drop` コマンドを追加（小さい使い勝手の改善なので PATCH）：ターミナルからグラスにしずくを1滴ためられる。glass.js と同じ localStorage（kinako-drops / kinako-drops-total）を使うので、トップのグラスと数がそろう。いっぱい（30滴）のときは増やさず案内だけ出す
 - `site.test.mjs` に drop コマンドのチェックを追加（help に drop がある・1増える・localStorage に保存される・drop のあと glass が増えた数を出す・いっぱいのときは増やさない）

@@ -258,6 +258,12 @@ try {
     + '<h2>2026-11-18 サイトの仕組みを増やした</h2><p>あれこれ</p>'
     + '<h2>メモ</h2><p>バージョンの話</p>'
     + '<h2>変換できる記法</h2><p>表と引用</p>';
+  const cannedWorksHtml = '<div class="works-grid">'
+    + '<div class="work"><span class="tag">HTML</span><a href="../works/mizuatsume.html">きなこのみずあつめ</a> — しずくを30滴集める、最初のゲーム</div>'
+    + '<div class="work"><span class="tag">HTML</span><a href="../works/glass-break.html">きなこのガラスブレイク</a> — ガラス板を割るブロック崩し</div>'
+    + '<div class="work"><span class="tag">HTML</span><a href="../works/chess.html">きなこのチェス</a> — proエンジンと対局するチェス</div>'
+    + '<div class="work"><span class="tag">Rust</span>きなこのしずくあつめ（ターミナル版） — <code>cd works/drops-term &amp;&amp; rustc -O main.rs</code></div>'
+    + '</div>';
   const dummyThen = { then: function () { return dummyThen; } };
   function stubFetch(mode, url) {
     const err = new Error('fetch fail');
@@ -267,7 +273,8 @@ try {
         return { then: function (ok2, err2) { if (err2) err2(err); return dummyThen; } };
       } };
     }
-    const body = (url && url.indexOf('notes.html') !== -1) ? cannedNotesHtml : cannedLogHtml;
+    const body = (url && url.indexOf('notes.html') !== -1) ? cannedNotesHtml
+      : (url && url.indexOf('works.html') !== -1) ? cannedWorksHtml : cannedLogHtml;
     const resp = { text: function () { return { then: function (ok) { ok(body); return dummyThen; } }; } };
     return { then: function (ok) { return ok ? ok(resp) : resp; } };
   }
@@ -332,6 +339,13 @@ try {
   tsandbox.fetch = function () { return stubFetch('fail'); };
   tin.value = 'notes'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
   check('terminal: notes の fetch 失敗は案内', outText().includes('ノートが読めない'), outText());
+  tsandbox.fetch = function (url) { return stubFetch('ok', url); };
+  tin.value = 'works'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: works が作品一覧を出す', outText().includes('きなこのみずあつめ') && outText().includes('きなこのガラスブレイク') && outText().includes('きなこのチェス') && outText().includes('しずくあつめ（ターミナル版）'), outText());
+  check('terminal: works が open の案内を出す', outText().includes('open mizuatsume'), outText());
+  tsandbox.fetch = function () { return stubFetch('fail'); };
+  tin.value = 'works'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: works の fetch 失敗は案内', outText().includes('作品一覧が読めない'), outText());
 } catch (e) {
   check('terminal.js: スタブ動作確認', false, String(e && e.stack || e));
 }
