@@ -347,6 +347,11 @@ try {
   tsandbox.fetch = function () { return stubFetch('fail'); };
   tin.value = 'works'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
   check('terminal: works の fetch 失敗は案内', outText().includes('作品一覧が読めない'), outText());
+  tin.value = 'help'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: help に history がある', outText().includes('history'));
+  tin.value = 'history'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: history が番号付きで出す', outText().includes('  1  help') && outText().includes('  8  open chess'), outText());
+  check('terminal: history に自分自身も最後に出る', outText().includes('  22  history'), outText());
 } catch (e) {
   check('terminal.js: スタブ動作確認', false, String(e && e.stack || e));
 }

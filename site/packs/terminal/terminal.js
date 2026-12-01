@@ -47,6 +47,7 @@
       print('  drop            グラスにしずくを1滴ためる');
       print('  log [all]       最近のサイトのログ（all で全部）');
       print('  notes           ノートの見出し一覧');
+      print('  history         打ったコマンドの一覧');
       print('  open <ページ>   ページを開く (top/about/works/log/notes/terminal/chess/mizuatsume/glass-break)');
       print('  tab list        カスタムタブ一覧');
       print('  tab rm <名前>   カスタムタブを消す');
@@ -113,6 +114,11 @@
         if (!items.length) { print('ノートは空っぽ', 'dim'); return; }
         items.forEach(function (s) { print('  ' + s); });
       }, function () { print('ノートが読めない（notes.html を開いてみて）', 'dim'); });
+    },
+    // 打ったコマンドの一覧を番号付きで出す。history 自身も最後に入る（本物のシェルと同じ）。
+    history: function () {
+      if (!history.length) { print('まだコマンドを打ってない', 'dim'); return; }
+      history.forEach(function (h, i) { print('  ' + (i + 1) + '  ' + h); });
     },
     packs: function () { COMMANDS.pack(); },
     date: function () { print(new Date().toString()); },
