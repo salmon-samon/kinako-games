@@ -48,6 +48,7 @@
       print('  log [all]       最近のサイトのログ（all で全部）');
       print('  notes           ノートの見出し一覧');
       print('  history         打ったコマンドの一覧');
+      print('  !<番号>        history の番号のコマンドをもう一度打つ');
       print('  open <ページ>   ページを開く (top/about/works/log/notes/terminal/chess/mizuatsume/glass-break)');
       print('  tab list        カスタムタブ一覧');
       print('  tab rm <名前>   カスタムタブを消す');
@@ -158,6 +159,16 @@
     var cmd = parts[0].toLowerCase();
     var args = parts.slice(1);
     if (cmd === 'echo') { print(args.join(' ')); return; }
+    // !n: history の n 番目をもう一度打つ（本物のシェルと同じ書き方）。
+    // 中身がまた !m のときは展開しない（自分自身を指す番号も含め、無限に回らないため）。
+    if (cmd[0] === '!' && /^\d+$/.test(cmd.slice(1))) {
+      var n = parseInt(cmd.slice(1), 10);
+      var target = history[n - 1];
+      if (!target) { print('その番号のコマンドはない: !' + n + '（1〜' + history.length + '）', 'dim'); return; }
+      if (target[0] === '!') { print('!n の中身がまた !n なので、もう一度展開しない: ' + target, 'dim'); return; }
+      run(target);
+      return;
+    }
     var fn = COMMANDS[cmd];
     if (fn) fn(args);
     else print('コマンドが見つからない: ' + cmd + ' — help と打ってみて', 'dim');

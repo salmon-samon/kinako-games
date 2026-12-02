@@ -352,6 +352,13 @@ try {
   tin.value = 'history'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
   check('terminal: history が番号付きで出す', outText().includes('  1  help') && outText().includes('  8  open chess'), outText());
   check('terminal: history に自分自身も最後に出る', outText().includes('  22  history'), outText());
+  check('terminal: help に !n がある', outText().includes('!<番号>'));
+  tin.value = '!3'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: !3 で 3 番目の glass がもう一度出る', outText().includes('30 / 30'), outText());
+  tin.value = '!99'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: !99 は範囲外の案内', outText().includes('その番号のコマンドはない'), outText());
+  tin.value = '!23'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: !n の中身が !m のとき展開しない', outText().includes('もう一度展開しない'), outText());
 } catch (e) {
   check('terminal.js: スタブ動作確認', false, String(e && e.stack || e));
 }
