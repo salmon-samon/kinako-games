@@ -359,6 +359,13 @@ try {
   check('terminal: !99 は範囲外の案内', outText().includes('その番号のコマンドはない'), outText());
   tin.value = '!23'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
   check('terminal: !n の中身が !m のとき展開しない', outText().includes('もう一度展開しない'), outText());
+  tin.value = '!!'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: !! の直前が !23 なので展開しない', outText().includes('もう一度展開しない'), outText());
+  tin.value = 'help'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: help に !! がある', outText().includes('!!'));
+  tin.value = 'version'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  tin.value = '!!'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: !! で直前の version がもう一度出る', outText().split('きなこのサイト v' + VERSION + ' / ターミナル拡張パック').length - 1 === 3, outText());
 } catch (e) {
   check('terminal.js: スタブ動作確認', false, String(e && e.stack || e));
 }
