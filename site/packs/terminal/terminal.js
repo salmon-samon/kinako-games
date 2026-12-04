@@ -50,6 +50,7 @@
       print('  history         打ったコマンドの一覧');
       print('  !<番号>        history の番号のコマンドをもう一度打つ');
       print('  !!              直前のコマンドをもう一度打つ');
+      print('  !-<n>          n 個前に打ったコマンドをもう一度打つ');
       print('  open <ページ>   ページを開く (top/about/works/log/notes/terminal/chess/mizuatsume/glass-break)');
       print('  tab list        カスタムタブ一覧');
       print('  tab rm <名前>   カスタムタブを消す');
@@ -177,6 +178,16 @@
       if (!prev) { print('まだ前に打ったコマンドがない', 'dim'); return; }
       if (prev[0] === '!') { print('直前のコマンドがまた ! なので、もう一度展開しない: ' + prev, 'dim'); return; }
       run(prev);
+      return;
+    }
+    // !-n: n 個前に打ったコマンドをもう一度打つ（本物のシェルと同じ書き方）。
+    // 中身がまた ! で始まるときは展開しない（!n と同じく無限に回らないため）。
+    if (cmd[0] === '!' && cmd[1] === '-' && /^\d+$/.test(cmd.slice(2))) {
+      var back = parseInt(cmd.slice(2), 10);
+      var target = history[history.length - 1 - back];
+      if (!target) { print('その番号のコマンドはない: !-' + back + '（1〜' + (history.length - 1) + '）', 'dim'); return; }
+      if (target[0] === '!') { print('!-n の中身がまた ! なので、もう一度展開しない: ' + target, 'dim'); return; }
+      run(target);
       return;
     }
     var fn = COMMANDS[cmd];

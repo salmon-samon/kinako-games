@@ -366,6 +366,15 @@ try {
   tin.value = 'version'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
   tin.value = '!!'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
   check('terminal: !! で直前の version がもう一度出る', outText().split('きなこのサイト v' + VERSION + ' / ターミナル拡張パック').length - 1 === 3, outText());
+  tin.value = 'help'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: help に !-n がある', outText().includes('!-<n>'));
+  tin.value = 'glass'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  tin.value = '!-3'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: !-3 で 3 つ前の version がもう一度出る', outText().split('きなこのサイト v' + VERSION + ' / ターミナル拡張パック').length - 1 === 4, outText());
+  tin.value = '!-99'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: !-99 は範囲外の案内', outText().includes('その番号のコマンドはない'), outText());
+  tin.value = '!-1'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: !-1 の直前が !-99 なので展開しない', outText().includes('もう一度展開しない'), outText());
 } catch (e) {
   check('terminal.js: スタブ動作確認', false, String(e && e.stack || e));
 }
