@@ -47,7 +47,7 @@
       print('  drop            グラスにしずくを1滴ためる');
       print('  log [all]       最近のサイトのログ（all で全部）');
       print('  notes           ノートの見出し一覧');
-      print('  history         打ったコマンドの一覧');
+      print('  history [-c]    打ったコマンドの一覧（-c で履歴を消す）');
       print('  !<番号>        history の番号のコマンドをもう一度打つ');
       print('  !!              直前のコマンドをもう一度打つ');
       print('  !-<n>          n 個前に打ったコマンドをもう一度打つ');
@@ -119,7 +119,10 @@
       }, function () { print('ノートが読めない（notes.html を開いてみて）', 'dim'); });
     },
     // 打ったコマンドの一覧を番号付きで出す。history 自身も最後に入る（本物のシェルと同じ）。
-    history: function () {
+    // history -c は履歴を消す（history -c 自身も含めて空になる。本物のシェルと同じ）。
+    history: function (args) {
+      if (args[0] === '-c') { history = []; histIdx = 0; print('履歴を消した', 'ok'); return; }
+      if (args[0]) { print('使い方: history / history -c', 'dim'); return; }
       if (!history.length) { print('まだコマンドを打ってない', 'dim'); return; }
       history.forEach(function (h, i) { print('  ' + (i + 1) + '  ' + h); });
     },

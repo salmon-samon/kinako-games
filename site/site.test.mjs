@@ -375,6 +375,14 @@ try {
   check('terminal: !-99 は範囲外の案内', outText().includes('その番号のコマンドはない'), outText());
   tin.value = '!-1'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
   check('terminal: !-1 の直前が !-99 なので展開しない', outText().includes('もう一度展開しない'), outText());
+  tin.value = 'help'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: help に history -c がある', outText().includes('history [-c]'));
+  tin.value = 'history -c'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: history -c で履歴を消した案内が出る', outText().includes('履歴を消した'), outText());
+  tin.value = 'history'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: history -c のあとの history は自分自身だけ', outText().includes('  1  history'), outText());
+  tin.value = '!1'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: history -c のあと !1 で history がもう一度出る', outText().includes('  3  history'), outText());
 } catch (e) {
   check('terminal.js: スタブ動作確認', false, String(e && e.stack || e));
 }
