@@ -383,6 +383,16 @@ try {
   check('terminal: history -c のあとの history は自分自身だけ', outText().includes('  1  history'), outText());
   tin.value = '!1'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
   check('terminal: history -c のあと !1 で history がもう一度出る', outText().includes('  3  history'), outText());
+  tin.value = 'help'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: help に !<文字> がある', outText().includes('!<文字>'));
+  tin.value = 'version'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  tin.value = '!ver'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: !ver で直近の version がもう一度出る', outText().split('きなこのサイト v' + VERSION + ' / ターミナル拡張パック').length - 1 === 6, outText());
+  tin.value = '!zzz'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: !zzz はその文字で始まるコマンドがない案内', outText().includes('その文字で始まるコマンドはない'), outText());
+  tin.value = 'glass'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  tin.value = '!g'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: !g で直近の glass がもう一度出る', outText().split('グラス: いま 30 / 30 滴').length - 1 === 4, outText());
 } catch (e) {
   check('terminal.js: スタブ動作確認', false, String(e && e.stack || e));
 }
