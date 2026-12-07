@@ -384,6 +384,14 @@ try {
   tin.value = '!1'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
   check('terminal: history -c のあと !1 で history がもう一度出る', outText().includes('  3  history'), outText());
   tin.value = 'help'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: help に history n がある', outText().includes('history [-c] [n]'));
+  tin.value = 'history 2'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: history 2 で直近 2 件だけ出る', outText().includes('  5  history 2') && outText().includes('  4  help') && outText().split('  1  history').length - 1 === 2 && outText().split('  2  !1').length - 1 === 1, outText());
+  tin.value = 'history 99'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: history 99 は件数より多くても全部出す', outText().includes('  6  history 99') && outText().split('  1  history').length - 1 === 3, outText());
+  tin.value = 'history abc'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: history abc は使い方の案内', outText().includes('使い方: history'), outText());
+  tin.value = 'help'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
   check('terminal: help に !<文字> がある', outText().includes('!<文字>'));
   tin.value = 'version'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
   tin.value = '!ver'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
