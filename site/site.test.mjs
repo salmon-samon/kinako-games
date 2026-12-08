@@ -401,6 +401,20 @@ try {
   tin.value = 'glass'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
   tin.value = '!g'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
   check('terminal: !g で直近の glass がもう一度出る', outText().split('グラス: いま 30 / 30 滴').length - 1 === 4, outText());
+  tin.value = 'help'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: help に !?<文字>? がある', outText().includes('!?<文字>?'));
+  tin.value = 'open chess'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: !?chess? の前に open chess が動く', String(tsandbox.location.href || '').endsWith('works/chess.html'), `href=${tsandbox.location.href}`);
+  tin.value = '!?chess?'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: !?chess? で直近の open chess がもう一度出る', outText().split('開く: chess').length - 1 === 3, outText());
+  tin.value = '!?qqq?'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: !?qqq? はその文字を含むコマンドがない案内', outText().includes('その文字を含むコマンドはない'), outText());
+  tin.value = '!?zz?'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: !?zz? の中身が !zzz なので展開しない', outText().includes('もう一度展開しない'), outText());
+  tin.value = '!?lass'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: !?lass（末尾の ? なし）で直近の glass がもう一度出る', outText().split('グラス: いま 30 / 30 滴').length - 1 === 5, outText());
+  tin.value = '!?'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: !? だけは使い方の案内', outText().includes('使い方: !?'), outText());
 } catch (e) {
   check('terminal.js: スタブ動作確認', false, String(e && e.stack || e));
 }
