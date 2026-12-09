@@ -658,6 +658,15 @@ try {
   check('terminal: cal 2026 13 は使い方の案内', outText().includes('使い方: cal'), outText());
   tin.value = 'cal 2026 2 3'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
   check('terminal: cal 2026 2 3 は使い方の案内', outText().includes('使い方: cal'), outText());
+  tin.value = 'help'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: help に omikuji がある', outText().includes('omikuji'), outText());
+  before = tout.children.length;
+  tin.value = 'omikuji'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: omikuji は6段階のどれかを出す', /おみくじ: (大吉|中吉|小吉|吉|末吉|凶) — /.test(newOut(before)), newOut(before));
+  tin.value = 'which omikuji'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: which omikuji は組み込みコマンド', outText().includes('omikuji: 組み込みコマンド'), outText());
+  tin.value = 'help omikuji'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: help omikuji は使い方だけ出す', outText().includes('omikuji         おみくじを1回引く'), outText());
   tin.value = 'which cal'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
   check('terminal: which cal は組み込みコマンド', outText().includes('cal: 組み込みコマンド'), outText());
   tin.value = 'help cal'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });

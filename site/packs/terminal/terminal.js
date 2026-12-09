@@ -70,6 +70,7 @@
     { keys: ['unalias'], line: '  unalias <名前>  エイリアスを消す' },
     { keys: ['which'], line: '  which <名前>...  名前がエイリアスか組み込みコマンドかを調べる（例: which g）' },
     { keys: ['cal'], line: '  cal [年 月]    カレンダー（きょうの日は [ ] で囲む）' },
+    { keys: ['omikuji'], line: '  omikuji         おみくじを1回引く' },
     { keys: ['open'], line: '  open <ページ>   ページを開く (top/about/works/log/notes/terminal/chess/mizuatsume/glass-break/drops)' },
     { keys: ['tab'], line: '  tab list        カスタムタブ一覧' },
     { keys: ['tab'], line: '  tab rm <名前>   カスタムタブを消す' },
@@ -272,6 +273,25 @@
         return;
       }
       calLines(y, m, now).forEach(function (l) { print(l); });
+    },
+    // omikuji: おみくじを1回引く。運勢は6段階で、大吉が出にくく凶も少しだけ出る。
+    omikuji: function () {
+      var fortunes = [
+        { name: '大吉', note: 'いい日になりそう。しずくもよく集まりそう。' },
+        { name: '中吉', note: 'まずまず。グラスに1滴ためてみて。' },
+        { name: '小吉', note: '小さなうれしいことがありそう。' },
+        { name: '吉', note: 'ふつうの日。ふつうが一番。' },
+        { name: '末吉', note: 'あとからじわじわよくなるよ。' },
+        { name: '凶', note: 'きょうはゆっくりいこう。しずくは逃げないよ。' }
+      ];
+      var weights = [15, 25, 25, 20, 10, 5];
+      var total = 0;
+      weights.forEach(function (w) { total += w; });
+      var r = Math.floor(Math.random() * total);
+      var i = 0;
+      while (r >= weights[i]) { r -= weights[i]; i++; }
+      var f = fortunes[i];
+      print('おみくじ: ' + f.name + ' — ' + f.note, 'ok');
     },
     date: function () { print(new Date().toString()); },
     clear: function () { out.textContent = ''; },
