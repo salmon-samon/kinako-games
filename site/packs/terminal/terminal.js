@@ -14,7 +14,8 @@
     terminal: 'packs/terminal/terminal.html', term: 'packs/terminal/terminal.html',
     chess: '../works/chess.html',
     mizuatsume: '../works/mizuatsume.html', mizu: '../works/mizuatsume.html',
-    'glass-break': '../works/glass-break.html', glassbreak: '../works/glass-break.html'
+    'glass-break': '../works/glass-break.html', glassbreak: '../works/glass-break.html',
+    drops: '../works/drops.html', shizuku: '../works/drops.html'
   };
   var history = [];
   var histIdx = -1;
@@ -57,7 +58,7 @@
       print('  !^              直前のコマンドの最初の引数をもう一度打つ');
       print('  !*              直前のコマンドの全部の引数をもう一度打つ');
       print('  ^<古い文字>^<新しい文字>^  直前のコマンドの文字を置き換えてもう一度打つ');
-      print('  open <ページ>   ページを開く (top/about/works/log/notes/terminal/chess/mizuatsume/glass-break)');
+      print('  open <ページ>   ページを開く (top/about/works/log/notes/terminal/chess/mizuatsume/glass-break/drops)');
       print('  tab list        カスタムタブ一覧');
       print('  tab rm <名前>   カスタムタブを消す');
       print('  pack            この拡張パックの情報');
@@ -77,7 +78,7 @@
         while ((m = re.exec(html))) items.push(m[1].replace(/<\/span>/g, ' ').replace(/<[^>]*>/g, '').replace(/&amp;/g, '&').trim());
         if (!items.length) { print('作品はまだない', 'dim'); return; }
         items.forEach(function (s) { print('  ' + s); });
-        print('open mizuatsume / glass-break / chess で開ける', 'dim');
+        print('open mizuatsume / glass-break / chess / drops で開ける', 'dim');
       }, function () { print('作品一覧が読めない（works.html を開いてみて）', 'dim'); });
     },
     glass: function () {
@@ -158,7 +159,7 @@
     open: function (args) {
       var key = (args[0] || '').toLowerCase();
       var file = PAGES[key];
-      if (!file) { print('開けるページが分からない: ' + (key || '(なし)') + ' — open top/about/works/log/notes/terminal/chess/mizuatsume/glass-break', 'dim'); return; }
+      if (!file) { print('開けるページが分からない: ' + (key || '(なし)') + ' — open top/about/works/log/notes/terminal/chess/mizuatsume/glass-break/drops', 'dim'); return; }
       print('開く: ' + key, 'ok');
       location.href = ROOT + file;
     },

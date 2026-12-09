@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>きなこのしずくあつめ</title>
+<style>
+  html, body { margin: 0; padding: 0; background: #0e2233; height: 100%; overflow: hidden; }
+  body { display: flex; flex-direction: column; align-items: center; font-family: sans-serif; color: #dff3ff; }
+  h1 { font-size: 18px; margin: 10px 0 4px; font-weight: normal; letter-spacing: 2px; }
+  #hud { font-size: 14px; margin-bottom: 6px; }
+  canvas { background: linear-gradient(#123a55, #0e2233); border-radius: 12px; touch-action: none; }
+  #msg { margin-top: 8px; font-size: 14px; min-height: 20px; text-align: center; padding: 0 12px; }
+  button { font-size: 15px; padding: 6px 18px; border-radius: 999px; border: none; background: #7fd4ff; color: #0e2233; cursor: pointer; }
+  #move-row { display: flex; gap: 24px; margin-top: 10px; }
+  #move-row button { width: 64px; height: 44px; font-size: 20px; padding: 0; }
+  .back { color: #7fd4ff; font-size: 13px; margin-top: 10px; }
+</style>
+</head>
+<body>
+<h1>きなこのしずくあつめ</h1>
+<div id="hud">💧 <span id="score">0</span> / 15 &nbsp; ❤️ <span id="life">3</span></div>
+<canvas id="game" width="360" height="480"></canvas>
+<div id="msg">←→キーか a/d、ドラッグ、◀ ▶ボタンで動いて、水色のしずくを集めよう。墨汁（赤）は避けてね。15滴でクリア。</div>
+<button id="start" type="button">スタート</button>
+<div id="move-row">
+  <button id="left" type="button" aria-label="左へ">◀</button>
+  <button id="right" type="button" aria-label="右へ">▶</button>
+</div>
+<a class="back" href="../site/works.html">ゲーム一覧に戻る →</a>
+<script src="drops.js"></script>
+</body>
+</html>

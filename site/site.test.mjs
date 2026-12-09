@@ -262,6 +262,7 @@ try {
     + '<div class="work"><span class="tag">HTML</span><a href="../works/mizuatsume.html">きなこのみずあつめ</a> — しずくを30滴集める、最初のゲーム</div>'
     + '<div class="work"><span class="tag">HTML</span><a href="../works/glass-break.html">きなこのガラスブレイク</a> — ガラス板を割るブロック崩し</div>'
     + '<div class="work"><span class="tag">HTML</span><a href="../works/chess.html">きなこのチェス</a> — proエンジンと対局するチェス</div>'
+    + '<div class="work"><span class="tag">HTML</span><a href="../works/drops.html">きなこのしずくあつめ</a> — ターミナル版をブラウザで遊べるようにしたもの</div>'
     + '<div class="work"><span class="tag">Rust</span>きなこのしずくあつめ（ターミナル版） — <code>cd works/drops-term &amp;&amp; rustc -O main.rs</code></div>'
     + '</div>';
   const dummyThen = { then: function () { return dummyThen; } };
@@ -299,6 +300,7 @@ try {
   tin.value = 'help'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
   check('terminal: help が動く', outText().includes('使えるコマンド'));
   check('terminal: help に chess がある', outText().includes('chess'));
+  check('terminal: help に drops がある', outText().includes('drops'));
   tin.value = 'version'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
   check('terminal: version が版数を出す', outText().includes('v' + VERSION), outText());
   tin.value = 'glass'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
@@ -319,6 +321,8 @@ try {
   check('terminal: open mizuatsume はみずあつめへ移動', String(tsandbox.location.href || '').endsWith('works/mizuatsume.html'), `href=${tsandbox.location.href}`);
   tin.value = 'open glass-break'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
   check('terminal: open glass-break はガラスブレイクへ移動', String(tsandbox.location.href || '').endsWith('works/glass-break.html'), `href=${tsandbox.location.href}`);
+  tin.value = 'open drops'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: open drops はしずくあつめへ移動', String(tsandbox.location.href || '').endsWith('works/drops.html'), `href=${tsandbox.location.href}`);
   tin.value = 'hogehoge'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
   check('terminal: 未知コマンドの案内', outText().includes('コマンドが見つからない'));
   tin.value = 'help'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
@@ -341,7 +345,7 @@ try {
   check('terminal: notes の fetch 失敗は案内', outText().includes('ノートが読めない'), outText());
   tsandbox.fetch = function (url) { return stubFetch('ok', url); };
   tin.value = 'works'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
-  check('terminal: works が作品一覧を出す', outText().includes('きなこのみずあつめ') && outText().includes('きなこのガラスブレイク') && outText().includes('きなこのチェス') && outText().includes('しずくあつめ（ターミナル版）'), outText());
+  check('terminal: works が作品一覧を出す', outText().includes('きなこのみずあつめ') && outText().includes('きなこのガラスブレイク') && outText().includes('きなこのチェス') && outText().includes('しずくあつめ（ターミナル版）') && outText().includes('HTML きなこのしずくあつめ'), outText());
   check('terminal: works はタグと作品名の間に空白を入れる', outText().includes('HTML きなこのみずあつめ') && outText().includes('Rust きなこのしずくあつめ'), outText());
   check('terminal: works が open の案内を出す', outText().includes('open mizuatsume'), outText());
   tsandbox.fetch = function () { return stubFetch('fail'); };
@@ -351,16 +355,16 @@ try {
   check('terminal: help に history がある', outText().includes('history'));
   tin.value = 'history'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
   check('terminal: history が番号付きで出す', outText().includes('  1  help') && outText().includes('  8  open chess'), outText());
-  check('terminal: history に自分自身も最後に出る', outText().includes('  22  history'), outText());
+  check('terminal: history に自分自身も最後に出る', outText().includes('  23  history'), outText());
   check('terminal: help に !n がある', outText().includes('!<番号>'));
   tin.value = '!3'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
   check('terminal: !3 で 3 番目の glass がもう一度出る', outText().includes('30 / 30'), outText());
   tin.value = '!99'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
   check('terminal: !99 は範囲外の案内', outText().includes('その番号のコマンドはない'), outText());
-  tin.value = '!23'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  tin.value = '!24'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
   check('terminal: !n の中身が !m のとき展開しない', outText().includes('もう一度展開しない'), outText());
   tin.value = '!!'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
-  check('terminal: !! の直前が !23 なので展開しない', outText().includes('もう一度展開しない'), outText());
+  check('terminal: !! の直前が !24 なので展開しない', outText().includes('もう一度展開しない'), outText());
   tin.value = 'help'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
   check('terminal: help に !! がある', outText().includes('!!'));
   tin.value = 'version'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
@@ -725,6 +729,78 @@ try {
   check('chess: 保存された「つよい」が次回起動時も読まれる', csb2.KinakoChess.getLevelIndex() === 2 && cels2.level.value === '2', `level=${csb2.KinakoChess.getLevelIndex()} value=${cels2.level.value}`);
 } catch (e) {
   check('chess.js: スタブ対局の確認', false, String(e && e.stack || e));
+}
+
+// ===== 11: しずくあつめWeb版（v1.3.0） =====
+const dropsHtmlPath = resolve(worksDir, 'drops.html');
+const dropsJsPath = resolve(worksDir, 'drops.js');
+check('drops: works/drops.html が存在', existsSync(dropsHtmlPath));
+check('drops: works/drops.js が存在', existsSync(dropsJsPath));
+check('drops: works.html にしずくあつめWeb版の行がある', worksHtml.includes('../works/drops.html') && worksHtml.includes('きなこのしずくあつめ'));
+if (existsSync(dropsHtmlPath)) {
+  const dhtml = readFileSync(dropsHtmlPath, 'utf8');
+  check('drops: drops.html にインラインstyle無し', !dhtml.includes('style="'));
+  check('drops: drops.html が drops.js を読む', dhtml.includes('src="drops.js"'));
+  check('drops: drops.html にキャンバス・HUD・ボタンがある', dhtml.includes('id="game"') && dhtml.includes('id="score"') && dhtml.includes('id="life"') && dhtml.includes('id="msg"') && dhtml.includes('id="start"') && dhtml.includes('id="left"') && dhtml.includes('id="right"'));
+  check('drops: drops.html にゲーム一覧への戻り先がある', dhtml.includes('../site/works.html'));
+}
+try {
+  execFileSync(process.execPath, ['--check', dropsJsPath], { stdio: 'pipe' });
+  check('drops: drops.js 構文チェック', true);
+} catch (e) {
+  check('drops: drops.js 構文チェック', false, String(e.stderr || e.message));
+}
+// drops.js を vm で動かす：ルールがターミナル版と同じか確かめる
+try {
+  const dsb = {};
+  vm.createContext(dsb);
+  vm.runInContext(readFileSync(dropsJsPath, 'utf8'), dsb, { filename: 'drops.js' });
+  const D = dsb.Drops;
+  check('drops: Drops が読める', !!D && D.GOAL === 15 && D.START_LIFE === 3 && D.INK_P === 0.25);
+  const s = D.newState();
+  check('drops: 初期状態は 0/15・❤3・まだ始まってない', s.score === 0 && s.life === 3 && s.running === false && s.finished === false);
+  s.running = true;
+  // 水をキャッチで +1（グラスの口の直上から1フレームで届く）
+  s.drops.push({ x: s.x, y: D.CATCH_Y - 1, r: 8, vy: 2, bad: false });
+  D.step(s, { spawn: false });
+  check('drops: 水をキャッチで +1', s.score === 1 && s.drops.length === 0, `score=${s.score} drops=${s.drops.length}`);
+  // 墨汁をキャッチで ❤-1
+  s.drops.push({ x: s.x, y: D.CATCH_Y - 1, r: 9, vy: 2, bad: true });
+  D.step(s, { spawn: false });
+  check('drops: 墨汁をキャッチで ❤-1', s.life === 2 && s.score === 1, `life=${s.life} score=${s.score}`);
+  // 水を逃すと ❤-1（グラスの底を過ぎて、横が遠い）
+  s.drops.push({ x: 10, y: D.BOTTOM_Y - 1, r: 8, vy: 2, bad: false });
+  D.step(s, { spawn: false });
+  check('drops: 水を逃すと ❤-1', s.life === 1 && s.drops.length === 0, `life=${s.life}`);
+  // 墨汁を逃しても減らない
+  s.drops.push({ x: 10, y: D.BOTTOM_Y - 1, r: 9, vy: 2, bad: true });
+  D.step(s, { spawn: false });
+  check('drops: 墨汁を逃しても減らない', s.life === 1 && s.drops.length === 0, `life=${s.life}`);
+  // しずくの出現（spawn あり・なし）
+  const s2 = D.newState(); s2.running = true; s2.spawnIn = 1;
+  D.step(s2);
+  check('drops: しずくが出る', s2.drops.length === 1, `drops=${s2.drops.length}`);
+  const s3 = D.newState(); s3.running = true;
+  D.step(s3, { spawn: false });
+  check('drops: spawn なしでは出ない', s3.drops.length === 0, `drops=${s3.drops.length}`);
+  // 移動と端での止まり
+  const s4 = D.newState(); s4.running = true;
+  D.setMove(s4, 1); D.step(s4, { spawn: false });
+  check('drops: 右へ動く', s4.x > D.W / 2, `x=${s4.x}`);
+  s4.x = 1000; D.step(s4, { spawn: false });
+  check('drops: 右端で止まる', s4.x === D.W - D.PLAYER_W / 2, `x=${s4.x}`);
+  // 15滴でクリア
+  const s5 = D.newState(); s5.running = true; s5.score = 14;
+  s5.drops.push({ x: s5.x, y: D.CATCH_Y - 1, r: 8, vy: 2, bad: false });
+  D.step(s5, { spawn: false });
+  check('drops: 15滴でクリア', s5.finished === true && s5.result === 'clear' && s5.score === 15, `result=${s5.result} score=${s5.score}`);
+  // ❤0でゲームオーバー
+  const s6 = D.newState(); s6.running = true; s6.life = 1;
+  s6.drops.push({ x: 10, y: D.BOTTOM_Y - 1, r: 8, vy: 2, bad: false });
+  D.step(s6, { spawn: false });
+  check('drops: ❤0でゲームオーバー', s6.finished === true && s6.result === 'over' && s6.life === 0, `result=${s6.result} life=${s6.life}`);
+} catch (e) {
+  check('drops: vm ロジック確認', false, String(e && e.stack || e));
 }
 
 // ===== サマリ =====
