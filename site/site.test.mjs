@@ -706,6 +706,57 @@ try {
     const missing = real.filter(name => !got.includes('  ' + name + '\n') && !got.endsWith('  ' + name));
     check(`terminal: ls ${shown || '(トップ)'} は実ファイルと一致`, missing.length === 0, missing.length ? `missing=${missing.join(',')}` : got);
   }
+  // cd / pwd: 場所の移動（ls の相方）
+  tin.value = 'help'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: help に cd と pwd がある', outText().includes('cd <場所>') && outText().includes('pwd'), outText());
+  before = tout.children.length;
+  tin.value = 'pwd'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: pwd は最初 / を出す', newOut(before).includes('kinako@glass:~$ pwd') && newOut(before).includes('\n/'), newOut(before));
+  tin.value = 'cd works'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  before = tout.children.length;
+  tin.value = 'pwd'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: cd works のあと pwd は /works', newOut(before).includes('/works'), newOut(before));
+  before = tout.children.length;
+  tin.value = 'ls'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: cd したあと ls（引数なし）は移動先を出す', newOut(before).includes('  chess.html') && !newOut(before).includes('  index.html'), newOut(before));
+  tin.value = 'cd drops-term'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  before = tout.children.length;
+  tin.value = 'pwd'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: cd drops-term は相対で /works/drops-term へ', newOut(before).includes('/works/drops-term'), newOut(before));
+  tin.value = 'cd ..'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  before = tout.children.length;
+  tin.value = 'pwd'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: cd .. で1つ上に戻る', newOut(before).includes('/works') && !newOut(before).includes('/works/drops-term'), newOut(before));
+  tin.value = 'cd /packs/terminal'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  before = tout.children.length;
+  tin.value = 'pwd'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: cd /packs/terminal は絶対パスで移動する', newOut(before).includes('/packs/terminal'), newOut(before));
+  before = tout.children.length;
+  tin.value = 'ls /works'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: ls /works は絶対パスで作品を出す', newOut(before).includes('  chess.html'), newOut(before));
+  tin.value = 'cd'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  before = tout.children.length;
+  tin.value = 'pwd'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: cd だけだとトップに戻る', newOut(before).includes('\n/'), newOut(before));
+  tin.value = 'cd hogehoge'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: cd hogehoge はない場所の案内', outText().includes('その場所はない: hogehoge'), outText());
+  before = tout.children.length;
+  tin.value = 'pwd'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: cd に失敗しても場所は変わらない', newOut(before).includes('\n/'), newOut(before));
+  tin.value = 'cd ..'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  before = tout.children.length;
+  tin.value = 'pwd'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: トップで cd .. してもトップのまま', newOut(before).includes('\n/'), newOut(before));
+  tin.value = 'cd works drops'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: cd は引数が2つだと使い方の案内', outText().includes('使い方: cd'), outText());
+  tin.value = 'which cd'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: which cd は組み込みコマンド', outText().includes('cd: 組み込みコマンド'), outText());
+  tin.value = 'which pwd'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: which pwd は組み込みコマンド', outText().includes('pwd: 組み込みコマンド'), outText());
+  tin.value = 'help cd'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: help cd は cd の使い方だけ出す', outText().includes('cd <場所>'), outText());
+  tin.value = 'help pwd'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: help pwd は pwd の使い方だけ出す', outText().includes('pwd           いまいる場所'), outText());
 } catch (e) {
   check('terminal.js: スタブ動作確認', false, String(e && e.stack || e));
 }

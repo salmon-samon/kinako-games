@@ -19,6 +19,8 @@
   };
   var history = [];
   var histIdx = -1;
+  // いまいる場所（site/ からの相対パス。トップは ''）。cd で動く。ls はここが基準。
+  var cwd = '';
   function print(text, cls) {
     var div = document.createElement('div');
     if (cls) div.className = cls;
@@ -71,7 +73,9 @@
     { keys: ['which'], line: '  which <名前>...  名前がエイリアスか組み込みコマンドかを調べる（例: which g）' },
     { keys: ['cal'], line: '  cal [年 月]    カレンダー（きょうの日は [ ] で囲む）' },
     { keys: ['omikuji'], line: '  omikuji         おみくじを1回引く' },
-    { keys: ['ls'], line: '  ls [場所]       サイトの中身を一覧する（ls / ls works / ls packs/terminal）' },
+    { keys: ['cd'], line: '  cd <場所>      場所を移動する（cd / cd works / cd ..）' },
+    { keys: ['pwd'], line: '  pwd           いまいる場所' },
+    { keys: ['ls'], line: '  ls [場所]       サイトの中身を一覧する（場所を付けないと今いる場所）' },
     { keys: ['open'], line: '  open <ページ>   ページを開く (top/about/works/log/notes/terminal/chess/mizuatsume/glass-break/drops)' },
     { keys: ['tab'], line: '  tab list        カスタムタブ一覧' },
     { keys: ['tab'], line: '  tab rm <名前>   カスタムタブを消す' },
@@ -93,6 +97,17 @@
     packs: ['terminal/'],
     'packs/terminal': ['README.md', 'new-tab.css', 'new-tab.js', 'pack.json', 'terminal.css', 'terminal.html', 'terminal.js', 'viewer.html', 'viewer.js']
   };
+  // 場所の書き方を、今いる場所（cwd）からの相対パスに直す（cd・ls 用）。
+  // / で始まればトップから、. は今の場所、.. は1つ上。根より上には行けない。
+  function resolvePath(raw) {
+    var parts = raw.split('/').filter(function (p) { return p !== '' && p !== '.'; });
+    var base = raw[0] === '/' ? [] : cwd.split('/').filter(function (p) { return p !== ''; });
+    for (var i = 0; i < parts.length; i++) {
+      if (parts[i] === '..') base.pop();
+      else base.push(parts[i]);
+    }
+    return base.join('/');
+  }
   // カレンダーの行を作る（cal コマンド用）。1マス4文字で、きょうの日だけ [ ] で囲む。
   function calLines(year, month, today) {
     var lines = [year + '年' + month + '月'];
@@ -303,13 +318,23 @@
       var f = fortunes[i];
       print('おみくじ: ' + f.name + ' — ' + f.note, 'ok');
     },
-    // ls: サイトの中身を一覧する（本物のシェルと同じ書き方）。ls / ls works / ls packs/terminal。
-    // ブラウザからはファイルが読めないので、一覧は SITE_TREE に書いてある。
+    // cd: 場所を移動する（本物のシェルと同じ書き方）。cd だけ・cd / ならトップへ。
+    // 移動できたら何も出さない（本物のシェルと同じ）。pwd や ls で確かめられる。
+    cd: function (args) {
+      if (args.length > 1) { print('使い方: cd / cd <場所> / cd ..', 'dim'); return; }
+      var path = args.length ? resolvePath(args[0]) : '';
+      if (SITE_TREE[path] === undefined) { print('その場所はない: ' + args[0] + ' — cd / cd works / cd ..', 'dim'); return; }
+      cwd = path;
+    },
+    // pwd: いまいる場所を出す。トップは /、あとは /works のような形。
+    pwd: function () { print('/' + cwd, 'ok'); },
+    // ls: サイトの中身を一覧する（本物のシェルと同じ書き方）。場所を付けなければ今いる場所。
+    // 場所は今いる場所からの相対パスで、/ で始まればトップから。ブラウザからは
+    // ファイルが読めないので、一覧は SITE_TREE に書いてある。
     // site.test.mjs が実際の中身と突き合わせて、ズレたらテストが落ちる。
     ls: function (args) {
       if (args.length > 1) { print('使い方: ls / ls works / ls packs/terminal', 'dim'); return; }
-      var path = (args[0] || '').replace(/\/+$/, '');
-      if (path === '.') path = '';
+      var path = args.length ? resolvePath(args[0]) : cwd;
       var list = SITE_TREE[path];
       if (!list) { print('その場所はない: ' + (args[0] || '') + ' — ls / ls works / ls packs/terminal', 'dim'); return; }
       list.forEach(function (name) { print('  ' + name); });
@@ -344,7 +369,7 @@
   };
   function run(raw, fromAlias) {
     var line = raw.trim();
-    print('kinako@glass:~$ ' + line, 'cmd');
+    print('kinako@glass:' + (cwd ? '/' + cwd : '~') + '$ ' + line, 'cmd');
     if (!line) return;
     history.push(line); histIdx = history.length;
     var parts = line.split(/\s+/);
