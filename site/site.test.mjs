@@ -741,7 +741,7 @@ if (existsSync(dropsHtmlPath)) {
   const dhtml = readFileSync(dropsHtmlPath, 'utf8');
   check('drops: drops.html にインラインstyle無し', !dhtml.includes('style="'));
   check('drops: drops.html が drops.js を読む', dhtml.includes('src="drops.js"'));
-  check('drops: drops.html にキャンバス・HUD・ボタンがある', dhtml.includes('id="game"') && dhtml.includes('id="score"') && dhtml.includes('id="life"') && dhtml.includes('id="msg"') && dhtml.includes('id="start"') && dhtml.includes('id="left"') && dhtml.includes('id="right"'));
+  check('drops: drops.html にキャンバス・HUD・ボタンがある', dhtml.includes('id="game"') && dhtml.includes('id="score"') && dhtml.includes('id="life"') && dhtml.includes('id="msg"') && dhtml.includes('id="start"') && dhtml.includes('id="left"') && dhtml.includes('id="right"') && dhtml.includes('id="best"') && dhtml.includes('id="clears"'));
   check('drops: drops.html にゲーム一覧への戻り先がある', dhtml.includes('../site/works.html'));
 }
 try {
@@ -799,6 +799,10 @@ try {
   s6.drops.push({ x: 10, y: D.BOTTOM_Y - 1, r: 8, vy: 2, bad: false });
   D.step(s6, { spawn: false });
   check('drops: ❤0でゲームオーバー', s6.finished === true && s6.result === 'over' && s6.life === 0, `result=${s6.result} life=${s6.life}`);
+  // ベスト記録の計算（localStorage の読み書きは DOM 側、ここは純粋な計算だけ）
+  check('drops: ベストは今までの最大', D.bestScore(7, 10) === 10 && D.bestScore(12, 5) === 12 && D.bestScore(0, 0) === 0 && D.bestScore(undefined, 4) === 4, `best(7,10)=${D.bestScore(7, 10)} best(12,5)=${D.bestScore(12, 5)}`);
+  check('drops: クリア回数はクリアのときだけ増える', D.clearCount(2, 'clear') === 3 && D.clearCount(2, 'over') === 2 && D.clearCount(undefined, 'clear') === 1, `clear(2,clear)=${D.clearCount(2, 'clear')} clear(2,over)=${D.clearCount(2, 'over')}`);
+  check('drops: drops.js にベスト記録の保存キーがある', readFileSync(dropsJsPath, 'utf8').includes('kinako-drops-best') && readFileSync(dropsJsPath, 'utf8').includes('kinako-drops-clears'));
 } catch (e) {
   check('drops: vm ロジック確認', false, String(e && e.stack || e));
 }

@@ -81,6 +81,11 @@ var Drops = (function () {
       s.message = 'ゲームオーバー… ガラスが墨で真っ黒になっちゃった。';
     }
   }
+  // ベスト記録まわりの純粋な計算（localStorage の読み書きは DOM 側）。
+  // bestScore: 今までのベストと今回のスコアの大きい方。
+  // clearCount: クリアのときだけ回数が 1 増える。
+  function bestScore(prev, score) { return Math.max(+prev || 0, +score || 0); }
+  function clearCount(prev, result) { return (+prev || 0) + (result === 'clear' ? 1 : 0); }
   // ---- 描画（キャンバス専用。テストでは呼ばない） ----
   function draw(s, ctx) {
     ctx.clearRect(0, 0, W, H);
@@ -129,7 +134,8 @@ var Drops = (function () {
     PLAYER_W: PLAYER_W, PLAYER_H: PLAYER_H, PLAYER_Y: PLAYER_Y,
     CATCH_Y: CATCH_Y, BOTTOM_Y: BOTTOM_Y,
     newState: newState, reset: reset, spawnDrop: spawnDrop,
-    step: step, setMove: setMove, setX: setX, draw: draw
+    step: step, setMove: setMove, setX: setX, draw: draw,
+    bestScore: bestScore, clearCount: clearCount
   };
 })();
 
@@ -141,15 +147,38 @@ if (typeof document !== 'undefined') {
     var scoreEl = document.getElementById('score');
     var lifeEl = document.getElementById('life');
     var msgEl = document.getElementById('msg');
+    var bestEl = document.getElementById('best');
+    var clearsEl = document.getElementById('clears');
     var startBtn = document.getElementById('start');
     var leftBtn = document.getElementById('left');
     var rightBtn = document.getElementById('right');
     var s = Drops.newState();
+    // ベスト記録は localStorage に残す（読めない環境では黙って 0 扱い）。
+    var BEST_KEY = 'kinako-drops-best', CLEARS_KEY = 'kinako-drops-clears';
+    function readNum(key) {
+      try { var v = parseInt(localStorage.getItem(key), 10); return isNaN(v) ? 0 : v; }
+      catch (e) { return 0; }
+    }
+    function writeNum(key, value) {
+      try { localStorage.setItem(key, String(value)); } catch (e) {}
+    }
+    function syncBest() {
+      bestEl.textContent = readNum(BEST_KEY);
+      clearsEl.textContent = readNum(CLEARS_KEY);
+    }
+    var wasFinished = false;
     function syncHud() {
       scoreEl.textContent = s.score;
       lifeEl.textContent = s.life;
       if (msgEl.textContent !== s.message) msgEl.textContent = s.message;
       if (s.finished) startBtn.textContent = 'もう一度';
+      // 終わった瞬間に一度だけベスト記録を更新する
+      if (s.finished && !wasFinished) {
+        writeNum(BEST_KEY, Drops.bestScore(readNum(BEST_KEY), s.score));
+        writeNum(CLEARS_KEY, Drops.clearCount(readNum(CLEARS_KEY), s.result));
+        syncBest();
+      }
+      wasFinished = s.finished;
     }
     function loop() {
       Drops.step(s);
@@ -188,6 +217,7 @@ if (typeof document !== 'undefined') {
         Drops.setX(s, (e.clientX - r.left) * (canvas.width / r.width));
       }
     });
+    syncBest();
     syncHud();
     requestAnimationFrame(loop);
   })();
