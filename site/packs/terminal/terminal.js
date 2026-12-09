@@ -68,6 +68,7 @@
       print('  ^<古い文字>^<新しい文字>^  直前のコマンドの文字を置き換えてもう一度打つ');
       print('  alias [名前 コマンド...]  よく使うコマンドに短い名前を付ける（例: alias g glass）');
       print('  unalias <名前>  エイリアスを消す');
+      print('  which <名前>...  名前がエイリアスか組み込みコマンドかを調べる（例: which g）');
       print('  open <ページ>   ページを開く (top/about/works/log/notes/terminal/chess/mizuatsume/glass-break/drops)');
       print('  tab list        カスタムタブ一覧');
       print('  tab rm <名前>   カスタムタブを消す');
@@ -189,6 +190,19 @@
       delete a[name];
       saveAliases(a);
       print('消した: ' + name, 'ok');
+    },
+    // which: 名前がエイリアスか組み込みコマンドかを調べる（本物のシェルと同じ書き方）。
+    // 複数指定できて、1行ずつ出す。エイリアスは実行時に組み込みより優先されるので先に見る。
+    // echo は COMMANDS にはないが run() で特別に扱う組み込みなので、組み込みとして出す。
+    which: function (args) {
+      if (!args.length) { print('使い方: which <名前>...', 'dim'); return; }
+      var a = loadAliases();
+      args.forEach(function (raw) {
+        var name = raw.toLowerCase();
+        if (a[name]) { print(name + ': エイリアス -> ' + a[name], 'ok'); return; }
+        if (COMMANDS[name] || name === 'echo') { print(name + ': 組み込みコマンド', 'ok'); return; }
+        print('そのコマンドはない: ' + name + ' — help と打ってみて', 'dim');
+      });
     },
     packs: function () { COMMANDS.pack(); },
     date: function () { print(new Date().toString()); },

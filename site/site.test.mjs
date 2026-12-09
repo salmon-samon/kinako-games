@@ -525,6 +525,23 @@ try {
   check('terminal: ないエイリアスの unalias は案内', outText().includes('その名前のエイリアスはない'));
   tin.value = 'unalias'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
   check('terminal: unalias だけは使い方の案内', outText().includes('使い方: unalias'));
+  tin.value = 'help'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: help に which がある', outText().includes('which'));
+  tin.value = 'which'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: which だけは使い方の案内', outText().includes('使い方: which'));
+  tin.value = 'which glass'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: which glass は組み込みコマンド', outText().includes('glass: 組み込みコマンド'));
+  tin.value = 'which echo'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: which echo は組み込みコマンド', outText().includes('echo: 組み込みコマンド'));
+  tin.value = 'which oc'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: which oc はエイリアスの中身を出す', outText().includes('oc: エイリアス -> open chess'));
+  tin.value = 'which hogehoge'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: which はないコマンドを案内', outText().includes('そのコマンドはない: hogehoge'));
+  tin.value = 'which glass hogehoge oc'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: which は複数まとめて調べられる', outText().includes('glass: 組み込みコマンド') && outText().includes('そのコマンドはない: hogehoge') && outText().includes('oc: エイリアス -> open chess'));
+  tin.value = 'alias glass echo'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  tin.value = 'which glass'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: which はエイリアスを組み込みより先に見る', outText().includes('glass: エイリアス -> echo'));
 } catch (e) {
   check('terminal.js: スタブ動作確認', false, String(e && e.stack || e));
 }
