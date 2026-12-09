@@ -827,6 +827,48 @@ try {
   check('terminal: which grep は組み込みコマンド', outText().includes('grep: 組み込みコマンド'), outText());
   tin.value = 'help grep'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
   check('terminal: help grep は grep の使い方だけ出す', outText().includes('grep <文字>'), outText());
+  // head: ファイルの最初の数行を出す（cat・grep の相方）
+  tin.value = 'help'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: help に head がある', outText().includes('head [-n'), outText());
+  before = tout.children.length;
+  tin.value = 'head notes.md'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: head notes.md は最初の10行を出す', newOut(before).includes('# きなこのノート') && newOut(before).includes('## 2026-12-09 3週間ぶりのノート'), newOut(before));
+  check('terminal: head notes.md は11行目を出さない', !newOut(before).includes('しずくあつめWeb版'), newOut(before));
+  check('terminal: head は残りの行数も出す', newOut(before).includes('…ほか 52 行'), newOut(before));
+  before = tout.children.length;
+  tin.value = 'head -n 3 notes.md'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: head -n 3 notes.md は最初の3行だけ出す', newOut(before).includes('# きなこのノート') && !newOut(before).includes('3週間ぶりのノート'), newOut(before));
+  check('terminal: head -n 3 は残りの行数も出す', newOut(before).includes('…ほか 59 行'), newOut(before));
+  before = tout.children.length;
+  tin.value = 'head -5 version.js'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: head -5 version.js は最初の5行だけ出す', newOut(before).includes('版数の「正」はここ') && !newOut(before).includes("VERSION = '" + VERSION + "'"), newOut(before));
+  before = tout.children.length;
+  tin.value = 'head version.js'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: head version.js は版数の行まで出す', newOut(before).includes("VERSION = '" + VERSION + "'"), newOut(before));
+  check('terminal: head version.js は残りの行数も出す', newOut(before).includes('…ほか 9 行'), newOut(before));
+  tin.value = 'cd works'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  before = tout.children.length;
+  tin.value = 'head chess.html'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: cd したあと head chess.html は移動先のファイルを出す', newOut(before).includes('きなこのチェス'), newOut(before));
+  tin.value = 'cd'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  tin.value = 'head hogehoge'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: head hogehoge はないファイルの案内', outText().includes('そのファイルはない: hogehoge'), outText());
+  tin.value = 'head'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: head は引数なしだと使い方の案内', outText().includes('使い方: head'), outText());
+  tin.value = 'head a b'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: head は引数が2つだと使い方の案内', outText().includes('使い方: head'), outText());
+  tin.value = 'head -n x notes.md'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: head -n に数字以外だと使い方の案内', outText().includes('使い方: head'), outText());
+  tin.value = 'head -n 0 notes.md'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: head -n 0 だと使い方の案内', outText().includes('使い方: head'), outText());
+  tsandbox.fetch = function () { return stubFetch('fail'); };
+  tin.value = 'head version.js'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: head の fetch 失敗は案内', outText().includes('そのファイルは読めない: version.js'), outText());
+  tsandbox.fetch = function (url) { return stubFetch('ok', url); };
+  tin.value = 'which head'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: which head は組み込みコマンド', outText().includes('head: 組み込みコマンド'), outText());
+  tin.value = 'help head'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: help head は head の使い方だけ出す', outText().includes('head [-n'), outText());
 } catch (e) {
   check('terminal.js: スタブ動作確認', false, String(e && e.stack || e));
 }

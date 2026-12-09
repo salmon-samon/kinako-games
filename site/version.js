@@ -6,7 +6,7 @@
 // Node では site.config.mjs が import して VERSION を取る（build-site.mjs / site.test.mjs 用）。
 // そのため export は使わず、Node の CJS 読み込み（module.exports）と
 // ブラウザの素のスクリプトの両方で読める書き方にしてある。
-const VERSION = '1.6.8.0';
+const VERSION = '1.6.9.0';
 if (typeof module !== 'undefined' && module.exports) module.exports = { VERSION };
 if (typeof document !== 'undefined') {
   const fill = () => {

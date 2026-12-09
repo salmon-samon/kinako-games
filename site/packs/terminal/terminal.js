@@ -78,6 +78,7 @@
     { keys: ['ls'], line: '  ls [場所]       サイトの中身を一覧する（場所を付けないと今いる場所）' },
     { keys: ['cat'], line: '  cat <ファイル>  ファイルの中身を出す（cat notes.md）' },
     { keys: ['grep'], line: '  grep <文字> <ファイル>  ファイルの中からその文字を含む行を出す（grep しずく notes.md）' },
+    { keys: ['head'], line: '  head [-n <行数>] <ファイル>  ファイルの最初の数行を出す（head notes.md）' },
     { keys: ['open'], line: '  open <ページ>   ページを開く (top/about/works/log/notes/terminal/chess/mizuatsume/glass-break/drops)' },
     { keys: ['tab'], line: '  tab list        カスタムタブ一覧' },
     { keys: ['tab'], line: '  tab rm <名前>   カスタムタブを消す' },
@@ -386,6 +387,37 @@
       }, function () { print('そのファイルは読めない: ' + path, 'dim'); });
     },
     date: function () { print(new Date().toString()); },
+    // head: ファイルの最初の数行を出す（本物のシェルと同じ書き方）。
+    // head <ファイル> なら最初の10行、head -n 3 <ファイル> や head -3 <ファイル> なら
+    // 最初の3行。残りがあれば件数も出す。場所は今いる場所からの相対パスで、
+    // / で始まればトップから。読めるのは ls に出るサイト内のファイルだけ。
+    head: function (args) {
+      var n = 10;
+      var file = null;
+      if (args.length === 1) {
+        file = args[0];
+      } else if (args.length === 3 && args[0] === '-n' && /^\d+$/.test(args[1])) {
+        n = parseInt(args[1], 10);
+        file = args[2];
+      } else if (args.length === 2 && /^-\d+$/.test(args[0])) {
+        n = parseInt(args[0].slice(1), 10);
+        file = args[1];
+      } else {
+        print('使い方: head [-n <行数>] <ファイル>（例: head notes.md）', 'dim');
+        return;
+      }
+      if (n < 1) { print('使い方: head [-n <行数>] <ファイル>（例: head notes.md）', 'dim'); return; }
+      var path = resolvePath(file);
+      if (!isSiteFile(path)) { print('そのファイルはない: ' + file + ' — ls で場所を確かめて', 'dim'); return; }
+      if (typeof fetch !== 'function') { print('この環境ではファイルが読めない（' + path + ' を開いてみて）', 'dim'); return; }
+      // works/ は site/ の外（リポジトリ直下）にあるので、1つ多く ../ を付ける。
+      var url = ROOT + (path.indexOf('works/') === 0 ? '../' : '') + path;
+      fetch(url).then(function (r) { return r.text(); }).then(function (text) {
+        var lines = text.split('\n');
+        lines.slice(0, n).forEach(function (line) { print(line); });
+        if (lines.length > n) print('…ほか ' + (lines.length - n) + ' 行（-n で行数を変えられる）', 'dim');
+      }, function () { print('そのファイルは読めない: ' + path, 'dim'); });
+    },
     clear: function () { out.textContent = ''; },
     exit: function () { print('またね。トップに戻る。', 'dim'); setTimeout(function () { location.href = ROOT + 'index.html'; }, 600); },
     open: function (args) {
