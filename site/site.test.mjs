@@ -469,6 +469,24 @@ try {
   tin.value = 'history -c'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
   tin.value = '!$'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
   check('terminal: 履歴が空のとき !$ は前に打ったコマンドがない案内', outText().split('まだ前に打ったコマンドがない').length - 1 === 2, outText());
+  tin.value = 'help'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: help に !* がある', outText().includes('!*'));
+  tin.value = 'echo glass'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  tin.value = '!*'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: !* で直前の echo glass の引数 glass がもう一度出る', outText().split('グラス: いま 30 / 30 滴').length - 1 === 8, outText());
+  tin.value = 'echo version glass'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  tin.value = '!*'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: !* で直前の echo version glass の引数 version glass がもう一度出る', outText().split('きなこのサイト v' + VERSION + ' / ターミナル拡張パック').length - 1 === 12, outText());
+  tin.value = 'echo !99'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  tin.value = '!*'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: !* の中身が !99 なので展開しない', outText().includes('!* の中身がまた !'), outText());
+  tin.value = 'history -c'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  tin.value = 'version'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  tin.value = '!*'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: !* は直前のコマンドに引数がないとき案内', outText().includes('直前のコマンドに引数がない'), outText());
+  tin.value = 'history -c'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  tin.value = '!*'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: 履歴が空のとき !* は前に打ったコマンドがない案内', outText().split('まだ前に打ったコマンドがない').length - 1 === 3, outText());
 } catch (e) {
   check('terminal.js: スタブ動作確認', false, String(e && e.stack || e));
 }
