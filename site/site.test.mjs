@@ -346,7 +346,9 @@ try {
       } };
     }
     const body = (url && url.indexOf('notes.html') !== -1) ? cannedNotesHtml
-      : (url && url.indexOf('works.html') !== -1) ? cannedWorksHtml : cannedLogHtml;
+      : (url && url.indexOf('works.html') !== -1) ? cannedWorksHtml
+      : (url && url.indexOf('log.html') !== -1) ? cannedLogHtml
+      : (url && (url.indexOf('.md') !== -1 || url.indexOf('.js') !== -1 || url.indexOf('.html') !== -1 || url.indexOf('.mjs') !== -1 || url.indexOf('.css') !== -1) && existsSync(resolve(packDir, url)) ? readFileSync(resolve(packDir, url), 'utf8') : cannedLogHtml);
     const resp = { text: function () { return { then: function (ok) { ok(body); return dummyThen; } }; } };
     return { then: function (ok) { return ok ? ok(resp) : resp; } };
   }
@@ -757,6 +759,41 @@ try {
   check('terminal: help cd は cd の使い方だけ出す', outText().includes('cd <場所>'), outText());
   tin.value = 'help pwd'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
   check('terminal: help pwd は pwd の使い方だけ出す', outText().includes('pwd           いまいる場所'), outText());
+  // cat: ファイルの中身を出す（ls の相方）
+  // works の fetch 失敗テストで fail モードのままなので、ここで ok に戻す。
+  tsandbox.fetch = function (url) { return stubFetch('ok', url); };
+  tin.value = 'help'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: help に cat がある', outText().includes('cat <ファイル>'), outText());
+  before = tout.children.length;
+  tin.value = 'cat version.js'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: cat version.js は版数を出す', newOut(before).includes("VERSION = '" + VERSION + "'"), newOut(before));
+  before = tout.children.length;
+  tin.value = 'cat notes.md'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: cat notes.md はノートの中身を出す', newOut(before).includes('## 2026-12-09 3週間ぶりのノート'), newOut(before));
+  tin.value = 'cd works'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  before = tout.children.length;
+  tin.value = 'cat chess.html'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: cd したあと cat chess.html は移動先のファイルを出す', newOut(before).includes('きなこのチェス'), newOut(before));
+  before = tout.children.length;
+  tin.value = 'cat ../version.js'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: cat ../version.js は .. で1つ上のファイルを出す', newOut(before).includes("VERSION = '" + VERSION + "'"), newOut(before));
+  tin.value = 'cd'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  tin.value = 'cat hogehoge'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: cat hogehoge はないファイルの案内', outText().includes('そのファイルはない: hogehoge'), outText());
+  tin.value = 'cat works'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: cat works はディレクトリなので案内', outText().includes('そのファイルはない: works'), outText());
+  tin.value = 'cat'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: cat は引数なしだと使い方の案内', outText().includes('使い方: cat'), outText());
+  tin.value = 'cat a b'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: cat は引数が2つだと使い方の案内', outText().includes('使い方: cat'), outText());
+  tsandbox.fetch = function () { return stubFetch('fail'); };
+  tin.value = 'cat version.js'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: cat の fetch 失敗は案内', outText().includes('そのファイルは読めない: version.js'), outText());
+  tsandbox.fetch = function (url) { return stubFetch('ok', url); };
+  tin.value = 'which cat'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: which cat は組み込みコマンド', outText().includes('cat: 組み込みコマンド'), outText());
+  tin.value = 'help cat'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: help cat は cat の使い方だけ出す', outText().includes('cat <ファイル>'), outText());
 } catch (e) {
   check('terminal.js: スタブ動作確認', false, String(e && e.stack || e));
 }

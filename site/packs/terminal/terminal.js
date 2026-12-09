@@ -76,6 +76,7 @@
     { keys: ['cd'], line: '  cd <場所>      場所を移動する（cd / cd works / cd ..）' },
     { keys: ['pwd'], line: '  pwd           いまいる場所' },
     { keys: ['ls'], line: '  ls [場所]       サイトの中身を一覧する（場所を付けないと今いる場所）' },
+    { keys: ['cat'], line: '  cat <ファイル>  ファイルの中身を出す（cat notes.md）' },
     { keys: ['open'], line: '  open <ページ>   ページを開く (top/about/works/log/notes/terminal/chess/mizuatsume/glass-break/drops)' },
     { keys: ['tab'], line: '  tab list        カスタムタブ一覧' },
     { keys: ['tab'], line: '  tab rm <名前>   カスタムタブを消す' },
@@ -97,6 +98,15 @@
     packs: ['terminal/'],
     'packs/terminal': ['README.md', 'new-tab.css', 'new-tab.js', 'pack.json', 'terminal.css', 'terminal.html', 'terminal.js', 'viewer.html', 'viewer.js']
   };
+  // サイトの中身の一覧（ls 用）にあるファイルかどうか（cat 用）。
+  // ディレクトリ（末尾に /）はファイルではない。
+  function isSiteFile(path) {
+    var slash = path.lastIndexOf('/');
+    var dir = slash === -1 ? '' : path.slice(0, slash);
+    var name = slash === -1 ? path : path.slice(slash + 1);
+    var list = SITE_TREE[dir];
+    return !!list && list.indexOf(name) !== -1;
+  }
   // 場所の書き方を、今いる場所（cwd）からの相対パスに直す（cd・ls 用）。
   // / で始まればトップから、. は今の場所、.. は1つ上。根より上には行けない。
   function resolvePath(raw) {
@@ -338,6 +348,20 @@
       var list = SITE_TREE[path];
       if (!list) { print('その場所はない: ' + (args[0] || '') + ' — ls / ls works / ls packs/terminal', 'dim'); return; }
       list.forEach(function (name) { print('  ' + name); });
+    },
+    // cat: ファイルの中身を出す（本物のシェルと同じ書き方）。場所は今いる場所からの
+    // 相対パスで、/ で始まればトップから。読めるのは ls に出るサイト内のファイルだけ。
+    // ブラウザからはファイルが読めないので fetch で取る。読めない環境では案内だけ出す。
+    cat: function (args) {
+      if (args.length !== 1) { print('使い方: cat <ファイル>（例: cat notes.md）', 'dim'); return; }
+      var path = resolvePath(args[0]);
+      if (!isSiteFile(path)) { print('そのファイルはない: ' + args[0] + ' — ls で場所を確かめて', 'dim'); return; }
+      if (typeof fetch !== 'function') { print('この環境ではファイルが読めない（' + path + ' を開いてみて）', 'dim'); return; }
+      // works/ は site/ の外（リポジトリ直下）にあるので、1つ多く ../ を付ける。
+      var url = ROOT + (path.indexOf('works/') === 0 ? '../' : '') + path;
+      fetch(url).then(function (r) { return r.text(); }).then(function (text) {
+        text.split('\n').forEach(function (line) { print(line); });
+      }, function () { print('そのファイルは読めない: ' + path, 'dim'); });
     },
     date: function () { print(new Date().toString()); },
     clear: function () { out.textContent = ''; },
