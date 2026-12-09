@@ -450,6 +450,25 @@ try {
   tin.value = 'history -c'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
   tin.value = '^a^b^'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
   check('terminal: 履歴が空のとき ^置換 は前に打ったコマンドがない案内', outText().includes('まだ前に打ったコマンドがない'), outText());
+  tin.value = 'help'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: help に !$ がある', outText().includes('!$'));
+  check('terminal: help に !^ がある', outText().includes('!^'));
+  tin.value = 'echo version'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  tin.value = '!$'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: !$ で直前の echo version の最後の単語 version がもう一度出る', outText().split('きなこのサイト v' + VERSION + ' / ターミナル拡張パック').length - 1 === 10, outText());
+  tin.value = 'echo glass'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  tin.value = '!^'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: !^ で直前の echo glass の最初の引数 glass がもう一度出る', outText().split('グラス: いま 30 / 30 滴').length - 1 === 7, outText());
+  tin.value = '!99'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  tin.value = '!$'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: !$ の直前が !99 なので展開しない', outText().includes('!$ の中身がまた !'), outText());
+  tin.value = 'history -c'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  tin.value = 'version'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  tin.value = '!^'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: !^ は直前のコマンドに引数がないとき案内', outText().includes('直前のコマンドに引数がない'), outText());
+  tin.value = 'history -c'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  tin.value = '!$'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: 履歴が空のとき !$ は前に打ったコマンドがない案内', outText().split('まだ前に打ったコマンドがない').length - 1 === 2, outText());
 } catch (e) {
   check('terminal.js: スタブ動作確認', false, String(e && e.stack || e));
 }

@@ -53,6 +53,8 @@
       print('  !-<n>          n 個前に打ったコマンドをもう一度打つ');
       print('  !<文字>        その文字で始まる直近のコマンドをもう一度打つ');
       print('  !?<文字>?     その文字を含む直近のコマンドをもう一度打つ');
+      print('  !$              直前のコマンドの最後の単語をもう一度打つ');
+      print('  !^              直前のコマンドの最初の引数をもう一度打つ');
       print('  ^<古い文字>^<新しい文字>^  直前のコマンドの文字を置き換えてもう一度打つ');
       print('  open <ページ>   ページを開く (top/about/works/log/notes/terminal/chess/mizuatsume/glass-break)');
       print('  tab list        カスタムタブ一覧');
@@ -247,6 +249,19 @@
       if (!subFound) { print('その文字を含むコマンドはない: !?' + needle + '?', 'dim'); return; }
       if (subFound[0] === '!') { print('!?文字?の中身がまた ! なので、もう一度展開しない: ' + subFound, 'dim'); return; }
       run(subFound);
+      return;
+    }
+    // !$ / !^: 直前のコマンドの最後の単語・最初の引数をもう一度打つ（本物のシェルと同じ書き方）。
+    // !^ は最初の引数（コマンドの次の単語）で、引数がないときは案内だけ出す。
+    // 中身がまた ! で始まるときは展開しない（!n と同じく無限に回らないため）。
+    if (cmd === '!$' || cmd === '!^') {
+      var prevLine = history[history.length - 2];
+      if (!prevLine) { print('まだ前に打ったコマンドがない', 'dim'); return; }
+      var words = prevLine.split(/\s+/);
+      var word = cmd === '!$' ? words[words.length - 1] : words[1];
+      if (!word) { print('直前のコマンドに引数がない: ' + prevLine, 'dim'); return; }
+      if (word[0] === '!') { print(cmd + ' の中身がまた ! なので、もう一度展開しない: ' + word, 'dim'); return; }
+      run(word);
       return;
     }
     // !文字: その文字で始まる直近のコマンドをもう一度打つ（本物のシェルと同じ書き方）。
