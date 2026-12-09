@@ -965,6 +965,68 @@ try {
   check('terminal: which wc は組み込みコマンド', outText().includes('wc: 組み込みコマンド'), outText());
   tin.value = 'help wc'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
   check('terminal: help wc は wc の使い方だけ出す', outText().includes('wc [-lwc]'), outText());
+  // sort: ファイルの行を並べ替える（wc の相方）
+  // 期待値は実ファイルをテスト側で並べ替え直す（sort の並べ方そのものは実装と別に書く）
+  function sortLines(lines, opts) {
+    const key = (s) => {
+      if (!opts.num) return 0;
+      const n = parseFloat(s.replace(/^\s+/, ''));
+      return isNaN(n) ? 0 : n;
+    };
+    const sorted = [...lines].sort((a, b) => {
+      let c = 0;
+      if (opts.num) c = key(a) - key(b);
+      if (c === 0) c = a < b ? -1 : (a > b ? 1 : 0);
+      return opts.rev ? -c : c;
+    });
+    if (!opts.uniq) return sorted;
+    return sorted.filter((l, i) => i === 0 || l !== sorted[i - 1]);
+  }
+  const notesLines = readFileSync(resolve(siteDir, 'notes.md'), 'utf8').split('\n');
+  if (notesLines.length && notesLines[notesLines.length - 1] === '') notesLines.pop();
+  tin.value = 'help'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: help に sort がある', outText().includes('sort [-rnu]'), outText());
+  before = tout.children.length;
+  tin.value = 'sort notes.md'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: sort notes.md は行を並べ替えて出す', newOut(before).includes(sortLines(notesLines, {}).join('\n')), newOut(before));
+  check('terminal: sort notes.md の最初は並べ替え後の最初の行', newOut(before).split('\n')[1] === sortLines(notesLines, {})[0], newOut(before));
+  before = tout.children.length;
+  tin.value = 'sort -r notes.md'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: sort -r notes.md は逆順に出す', newOut(before).includes(sortLines(notesLines, { rev: true }).join('\n')), newOut(before));
+  before = tout.children.length;
+  tin.value = 'sort -n notes.md'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: sort -n notes.md は数字順に出す', newOut(before).includes(sortLines(notesLines, { num: true }).join('\n')), newOut(before));
+  check('terminal: sort -n はふつうの並べ替えと順番がちがう', sortLines(notesLines, { num: true }).join('\n') !== sortLines(notesLines, {}).join('\n'), 'notes.md に数字始まりの行があるはず');
+  before = tout.children.length;
+  tin.value = 'sort -u notes.md'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: sort -u notes.md は重なった行を1つにする', newOut(before).includes(sortLines(notesLines, { uniq: true }).join('\n')), newOut(before));
+  check('terminal: sort -u は重複を減らす', sortLines(notesLines, { uniq: true }).length < notesLines.length, `uniq=${sortLines(notesLines, { uniq: true }).length} all=${notesLines.length}`);
+  before = tout.children.length;
+  tin.value = 'sort -rn notes.md'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: sort -rn notes.md は数字順の逆順に出す', newOut(before).includes(sortLines(notesLines, { num: true, rev: true }).join('\n')), newOut(before));
+  tin.value = 'cd works'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  before = tout.children.length;
+  tin.value = 'sort chess.html'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  const chessLines = readFileSync(resolve(siteDir, '..', 'works', 'chess.html'), 'utf8').split('\n');
+  if (chessLines.length && chessLines[chessLines.length - 1] === '') chessLines.pop();
+  check('terminal: cd したあと sort chess.html は移動先のファイルを並べ替える', newOut(before).includes(sortLines(chessLines, {}).join('\n')), newOut(before));
+  tin.value = 'cd'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  tin.value = 'sort hogehoge'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: sort hogehoge はないファイルの案内', outText().includes('そのファイルはない: hogehoge'), outText());
+  tin.value = 'sort'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: sort は引数なしだと使い方の案内', outText().includes('使い方: sort'), outText());
+  tin.value = 'sort -x notes.md'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: sort -x だと使い方の案内', outText().includes('使い方: sort'), outText());
+  tin.value = 'sort notes.md version.js'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: sort はファイルが2つだと使い方の案内', outText().includes('使い方: sort'), outText());
+  tsandbox.fetch = function () { return stubFetch('fail'); };
+  tin.value = 'sort notes.md'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: sort の fetch 失敗は案内', outText().includes('そのファイルは読めない: notes.md'), outText());
+  tsandbox.fetch = function (url) { return stubFetch('ok', url); };
+  tin.value = 'which sort'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: which sort は組み込みコマンド', outText().includes('sort: 組み込みコマンド'), outText());
+  tin.value = 'help sort'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: help sort は sort の使い方だけ出す', outText().includes('sort [-rnu]'), outText());
 } catch (e) {
   check('terminal.js: スタブ動作確認', false, String(e && e.stack || e));
 }

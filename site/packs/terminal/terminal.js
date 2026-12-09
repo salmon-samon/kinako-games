@@ -81,6 +81,7 @@
     { keys: ['head'], line: '  head [-n <行数>] <ファイル>  ファイルの最初の数行を出す（head notes.md）' },
     { keys: ['tail'], line: '  tail [-n <行数>] <ファイル>  ファイルの最後の数行を出す（tail notes.md）' },
     { keys: ['wc'], line: '  wc [-lwc] <ファイル>...  行数・単語数・文字数を数える（wc notes.md）' },
+    { keys: ['sort'], line: '  sort [-rnu] <ファイル>  ファイルの行を並べ替える（sort notes.md）' },
     { keys: ['open'], line: '  open <ページ>   ページを開く (top/about/works/log/notes/terminal/chess/mizuatsume/glass-break/drops)' },
     { keys: ['tab'], line: '  tab list        カスタムタブ一覧' },
     { keys: ['tab'], line: '  tab rm <名前>   カスタムタブを消す' },
@@ -513,6 +514,56 @@
         }, function () { print('そのファイルは読めない: ' + p.path, 'dim'); });
       }
       next();
+    },
+    // sort: ファイルの行を並べ替える（本物のシェルと同じ書き方）。
+    // sort <ファイル> なら文字の順（コード順）、-r は逆順、-n は行頭の数字の順、
+    // -u は重なった行を1つにする。-rn のように組み合わせもできる。
+    // 場所は今いる場所からの相対パスで、/ で始まればトップから。読めるのは ls に出る
+    // サイト内のファイルだけ。ブラウザからはファイルが読めないので fetch で取る。
+    sort: function (args) {
+      var rev = false, num = false, uniq = false;
+      var files = [];
+      for (var i = 0; i < args.length; i++) {
+        var a = args[i];
+        if (/^-[rnu]+$/.test(a)) {
+          if (a.indexOf('r') !== -1) rev = true;
+          if (a.indexOf('n') !== -1) num = true;
+          if (a.indexOf('u') !== -1) uniq = true;
+        } else if (a[0] === '-') {
+          print('使い方: sort [-rnu] <ファイル>（例: sort notes.md）', 'dim');
+          return;
+        } else {
+          files.push(a);
+        }
+      }
+      if (files.length !== 1) { print('使い方: sort [-rnu] <ファイル>（例: sort notes.md）', 'dim'); return; }
+      var path = resolvePath(files[0]);
+      if (!isSiteFile(path)) { print('そのファイルはない: ' + files[0] + ' — ls で場所を確かめて', 'dim'); return; }
+      if (typeof fetch !== 'function') { print('この環境ではファイルが読めない（' + path + ' を開いてみて）', 'dim'); return; }
+      // works/ は site/ の外（リポジトリ直下）にあるので、1つ多く ../ を付ける。
+      var url = ROOT + (path.indexOf('works/') === 0 ? '../' : '') + path;
+      fetch(url).then(function (r) { return r.text(); }).then(function (text) {
+        var lines = text.split('\n');
+        if (lines.length && lines[lines.length - 1] === '') lines.pop();
+        lines.sort(function (x, y) {
+          var c = 0;
+          if (num) {
+            var nx = parseFloat(x.replace(/^\s+/, ''));
+            var ny = parseFloat(y.replace(/^\s+/, ''));
+            if (isNaN(nx)) nx = 0;
+            if (isNaN(ny)) ny = 0;
+            c = nx - ny;
+          }
+          if (c === 0) c = x < y ? -1 : (x > y ? 1 : 0);
+          return rev ? -c : c;
+        });
+        var prev = null;
+        lines.forEach(function (line) {
+          if (uniq && line === prev) return;
+          print(line);
+          prev = line;
+        });
+      }, function () { print('そのファイルは読めない: ' + path, 'dim'); });
     },
     clear: function () { out.textContent = ''; },
     exit: function () { print('またね。トップに戻る。', 'dim'); setTimeout(function () { location.href = ROOT + 'index.html'; }, 600); },
