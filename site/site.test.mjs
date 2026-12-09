@@ -912,6 +912,59 @@ try {
   check('terminal: which tail は組み込みコマンド', outText().includes('tail: 組み込みコマンド'), outText());
   tin.value = 'help tail'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
   check('terminal: help tail は tail の使い方だけ出す', outText().includes('tail [-n'), outText());
+  // wc: ファイルの行数・単語数・文字数を数える（head・tail の相方）
+  // 期待値は実ファイルをテスト側で数え直す（wc の数え方そのものは実装と別に書く）
+  function wcCounts(text) {
+    var lines = text.split('\n');
+    if (lines.length && lines[lines.length - 1] === '') lines.pop();
+    var words = text.split(/\s+/).filter(function (w) { return w !== ''; }).length;
+    return { lines: lines.length, words: words, chars: text.length };
+  }
+  const notesWc = wcCounts(readFileSync(resolve(siteDir, 'notes.md'), 'utf8'));
+  const versionWc = wcCounts(readFileSync(resolve(siteDir, 'version.js'), 'utf8'));
+  tin.value = 'help'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: help に wc がある', outText().includes('wc [-lwc]'), outText());
+  before = tout.children.length;
+  tin.value = 'wc notes.md'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: wc notes.md は行数・単語数・文字数を出す', newOut(before).includes('  ' + notesWc.lines + '  ' + notesWc.words + '  ' + notesWc.chars + ' notes.md'), newOut(before));
+  before = tout.children.length;
+  tin.value = 'wc -l notes.md'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: wc -l notes.md は行数だけ出す', newOut(before).includes('  ' + notesWc.lines + ' notes.md') && !newOut(before).includes('  ' + notesWc.lines + '  ' + notesWc.words + '  ' + notesWc.chars + ' notes.md'), newOut(before));
+  before = tout.children.length;
+  tin.value = 'wc -w version.js'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: wc -w version.js は単語数だけ出す', newOut(before).includes('  ' + versionWc.words + ' version.js') && !newOut(before).includes('  ' + versionWc.lines + '  ' + versionWc.words + '  ' + versionWc.chars + ' version.js'), newOut(before));
+  before = tout.children.length;
+  tin.value = 'wc -c version.js'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: wc -c version.js は文字数だけ出す', newOut(before).includes('  ' + versionWc.chars + ' version.js') && !newOut(before).includes('  ' + versionWc.lines + '  ' + versionWc.words + '  ' + versionWc.chars + ' version.js'), newOut(before));
+  before = tout.children.length;
+  tin.value = 'wc -lw notes.md'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: wc -lw notes.md は行数と単語数だけ出す', newOut(before).includes('  ' + notesWc.lines + '  ' + notesWc.words + ' notes.md') && !newOut(before).includes('  ' + notesWc.lines + '  ' + notesWc.words + '  ' + notesWc.chars + ' notes.md'), newOut(before));
+  before = tout.children.length;
+  tin.value = 'wc notes.md version.js'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: wc は複数ファイルも数えられる', newOut(before).includes('  ' + notesWc.lines + '  ' + notesWc.words + '  ' + notesWc.chars + ' notes.md') && newOut(before).includes('  ' + versionWc.lines + '  ' + versionWc.words + '  ' + versionWc.chars + ' version.js'), newOut(before));
+  check('terminal: wc は複数ファイルの合計も出す', newOut(before).includes('  ' + (notesWc.lines + versionWc.lines) + '  ' + (notesWc.words + versionWc.words) + '  ' + (notesWc.chars + versionWc.chars) + ' 合計'), newOut(before));
+  tin.value = 'cd works'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  before = tout.children.length;
+  tin.value = 'wc chess.html'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  const chessWc = wcCounts(readFileSync(resolve(siteDir, '..', 'works', 'chess.html'), 'utf8'));
+  check('terminal: cd したあと wc chess.html は移動先のファイルを数える', newOut(before).includes('  ' + chessWc.lines + '  ' + chessWc.words + '  ' + chessWc.chars + ' chess.html'), newOut(before));
+  tin.value = 'cd'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  tin.value = 'wc hogehoge'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: wc hogehoge はないファイルの案内', outText().includes('そのファイルはない: hogehoge'), outText());
+  tin.value = 'wc'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: wc は引数なしだと使い方の案内', outText().includes('使い方: wc'), outText());
+  tin.value = 'wc -x notes.md'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: wc -x だと使い方の案内', outText().includes('使い方: wc'), outText());
+  tin.value = 'wc -l'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: wc -l だけだと使い方の案内', outText().includes('使い方: wc'), outText());
+  tsandbox.fetch = function () { return stubFetch('fail'); };
+  tin.value = 'wc version.js'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: wc の fetch 失敗は案内', outText().includes('そのファイルは読めない: version.js'), outText());
+  tsandbox.fetch = function (url) { return stubFetch('ok', url); };
+  tin.value = 'which wc'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: which wc は組み込みコマンド', outText().includes('wc: 組み込みコマンド'), outText());
+  tin.value = 'help wc'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: help wc は wc の使い方だけ出す', outText().includes('wc [-lwc]'), outText());
 } catch (e) {
   check('terminal.js: スタブ動作確認', false, String(e && e.stack || e));
 }

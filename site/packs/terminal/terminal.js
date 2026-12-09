@@ -80,6 +80,7 @@
     { keys: ['grep'], line: '  grep <文字> <ファイル>  ファイルの中からその文字を含む行を出す（grep しずく notes.md）' },
     { keys: ['head'], line: '  head [-n <行数>] <ファイル>  ファイルの最初の数行を出す（head notes.md）' },
     { keys: ['tail'], line: '  tail [-n <行数>] <ファイル>  ファイルの最後の数行を出す（tail notes.md）' },
+    { keys: ['wc'], line: '  wc [-lwc] <ファイル>...  行数・単語数・文字数を数える（wc notes.md）' },
     { keys: ['open'], line: '  open <ページ>   ページを開く (top/about/works/log/notes/terminal/chess/mizuatsume/glass-break/drops)' },
     { keys: ['tab'], line: '  tab list        カスタムタブ一覧' },
     { keys: ['tab'], line: '  tab rm <名前>   カスタムタブを消す' },
@@ -449,6 +450,69 @@
         if (lines.length > n) print('…まえに ' + (lines.length - n) + ' 行ある（-n で行数を変えられる）', 'dim');
         lines.slice(-n).forEach(function (line) { print(line); });
       }, function () { print('そのファイルは読めない: ' + path, 'dim'); });
+    },
+    // wc: ファイルの行数・単語数・文字数を数える（本物のシェルと同じ書き方）。
+    // wc <ファイル> なら3つ全部、wc -l <ファイル> なら行数だけ、-w は単語数だけ、
+    // -c は文字数だけ。-lw のように組み合わせもできる。複数ファイルなら最後に合計も出す。
+    // 場所は今いる場所からの相対パスで、/ で始まればトップから。読めるのは ls に出る
+    // サイト内のファイルだけ。ブラウザからはファイルが読めないので fetch で取る。
+    // 複数ファイルは1つずつ順番に読む（並列だと出る順番が入れ替わるため）。
+    wc: function (args) {
+      var showL = false, showW = false, showC = false;
+      var files = [];
+      for (var i = 0; i < args.length; i++) {
+        var a = args[i];
+        if (/^-[lwc]+$/.test(a)) {
+          if (a.indexOf('l') !== -1) showL = true;
+          if (a.indexOf('w') !== -1) showW = true;
+          if (a.indexOf('c') !== -1) showC = true;
+        } else if (a[0] === '-') {
+          print('使い方: wc [-lwc] <ファイル>...（例: wc notes.md）', 'dim');
+          return;
+        } else {
+          files.push(a);
+        }
+      }
+      if (!files.length) { print('使い方: wc [-lwc] <ファイル>...（例: wc notes.md）', 'dim'); return; }
+      if (!showL && !showW && !showC) { showL = showW = showC = true; }
+      var paths = [];
+      for (var j = 0; j < files.length; j++) {
+        var p = resolvePath(files[j]);
+        if (!isSiteFile(p)) { print('そのファイルはない: ' + files[j] + ' — ls で場所を確かめて', 'dim'); return; }
+        paths.push({ raw: files[j], path: p });
+      }
+      if (typeof fetch !== 'function') { print('この環境ではファイルが読めない（' + paths[0].path + ' を開いてみて）', 'dim'); return; }
+      var total = { lines: 0, words: 0, chars: 0 };
+      function wcLine(c, name) {
+        var parts = [];
+        if (showL) parts.push(c.lines);
+        if (showW) parts.push(c.words);
+        if (showC) parts.push(c.chars);
+        return '  ' + parts.join('  ') + ' ' + name;
+      }
+      var idx = 0;
+      function next() {
+        if (idx >= paths.length) {
+          if (paths.length > 1) print(wcLine(total, '合計'));
+          return;
+        }
+        var p = paths[idx++];
+        // works/ は site/ の外（リポジトリ直下）にあるので、1つ多く ../ を付ける。
+        var url = ROOT + (p.path.indexOf('works/') === 0 ? '../' : '') + p.path;
+        fetch(url).then(function (r) { return r.text(); }).then(function (text) {
+          var lines = text.split('\n');
+          if (lines.length && lines[lines.length - 1] === '') lines.pop();
+          var c = {
+            lines: lines.length,
+            words: text.split(/\s+/).filter(function (w) { return w !== ''; }).length,
+            chars: text.length
+          };
+          total.lines += c.lines; total.words += c.words; total.chars += c.chars;
+          print(wcLine(c, p.raw));
+          next();
+        }, function () { print('そのファイルは読めない: ' + p.path, 'dim'); });
+      }
+      next();
     },
     clear: function () { out.textContent = ''; },
     exit: function () { print('またね。トップに戻る。', 'dim'); setTimeout(function () { location.href = ROOT + 'index.html'; }, 600); },
