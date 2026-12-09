@@ -1,7 +1,7 @@
 // サイト本体のテスト。実行: node site.test.mjs（全部通れば SITE_TEST_ALL_OK と出す）
 // 「正」は site.config.mjs。build-site.mjs が配った共通部分が各ページに
 // 正しく入っているか、リンクが実ファイルに届くかをここで確かめる。
-import { readFileSync, existsSync } from 'node:fs';
+import { readFileSync, existsSync, readdirSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
@@ -671,6 +671,41 @@ try {
   check('terminal: which cal は組み込みコマンド', outText().includes('cal: 組み込みコマンド'), outText());
   tin.value = 'help cal'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
   check('terminal: help cal は cal の使い方だけ出す', outText().includes('cal [年 月]'), outText());
+  tin.value = 'help'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: help に ls がある', outText().includes('ls [場所]'), outText());
+  before = tout.children.length;
+  tin.value = 'ls'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: ls はサイトのトップを出す', newOut(before).includes('  index.html') && newOut(before).includes('  works/'), newOut(before));
+  before = tout.children.length;
+  tin.value = 'ls works'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: ls works は作品を出す', newOut(before).includes('  chess.html') && newOut(before).includes('  drops.html') && newOut(before).includes('  drops-term/'), newOut(before));
+  before = tout.children.length;
+  tin.value = 'ls packs/terminal'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: ls packs/terminal はターミナルの中身を出す', newOut(before).includes('  terminal.html') && newOut(before).includes('  terminal.js'), newOut(before));
+  before = tout.children.length;
+  tin.value = 'ls works/'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: ls works/（末尾の / 付き）も作品を出す', newOut(before).includes('  chess.html'), newOut(before));
+  before = tout.children.length;
+  tin.value = 'ls .'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: ls . はトップを出す', newOut(before).includes('  index.html'), newOut(before));
+  tin.value = 'ls hogehoge'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: ls hogehoge はない場所の案内', outText().includes('その場所はない: hogehoge'), outText());
+  tin.value = 'ls works drops'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: ls は引数が2つだと使い方の案内', outText().includes('使い方: ls'), outText());
+  tin.value = 'which ls'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: which ls は組み込みコマンド', outText().includes('ls: 組み込みコマンド'), outText());
+  tin.value = 'help ls'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: help ls は ls の使い方だけ出す', outText().includes('ls [場所]'), outText());
+  // ls の一覧が実際の中身と合っているか、実ファイルと突き合わせる
+  for (const [shown, dirParts] of [['', []], ['works', ['..', 'works']], ['works/drops-term', ['..', 'works', 'drops-term']], ['packs', ['packs']], ['packs/terminal', ['packs', 'terminal']]]) {
+    const realDir = resolve(siteDir, ...dirParts);
+    const real = readdirSync(realDir, { withFileTypes: true }).map(e => e.name + (e.isDirectory() ? '/' : ''));
+    before = tout.children.length;
+    tin.value = 'ls' + (shown ? ' ' + shown : ''); tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+    const got = newOut(before);
+    const missing = real.filter(name => !got.includes('  ' + name + '\n') && !got.endsWith('  ' + name));
+    check(`terminal: ls ${shown || '(トップ)'} は実ファイルと一致`, missing.length === 0, missing.length ? `missing=${missing.join(',')}` : got);
+  }
 } catch (e) {
   check('terminal.js: スタブ動作確認', false, String(e && e.stack || e));
 }

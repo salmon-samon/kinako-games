@@ -71,6 +71,7 @@
     { keys: ['which'], line: '  which <名前>...  名前がエイリアスか組み込みコマンドかを調べる（例: which g）' },
     { keys: ['cal'], line: '  cal [年 月]    カレンダー（きょうの日は [ ] で囲む）' },
     { keys: ['omikuji'], line: '  omikuji         おみくじを1回引く' },
+    { keys: ['ls'], line: '  ls [場所]       サイトの中身を一覧する（ls / ls works / ls packs/terminal）' },
     { keys: ['open'], line: '  open <ページ>   ページを開く (top/about/works/log/notes/terminal/chess/mizuatsume/glass-break/drops)' },
     { keys: ['tab'], line: '  tab list        カスタムタブ一覧' },
     { keys: ['tab'], line: '  tab rm <名前>   カスタムタブを消す' },
@@ -83,6 +84,15 @@
     }
     return null;
   }
+  // サイトの中身の一覧（ls コマンド用）。キーは site/ からの場所、値はその中身。
+  // ディレクトリは末尾に / を付ける（本物の ls -F と同じ書き方）。
+  var SITE_TREE = {
+    '': ['CHANGELOG.md', 'about.html', 'build-notes.mjs', 'build-site.mjs', 'glass.js', 'index.html', 'log.html', 'md.js', 'md.test.mjs', 'notes.html', 'notes.md', 'packs/', 'site.config.mjs', 'site.test.mjs', 'style.css', 'version.js', 'works/', 'works.html'],
+    works: ['chess-engine.js', 'chess-worker.js', 'chess.html', 'chess.js', 'drops-term/', 'drops.html', 'drops.js', 'glass-break.html', 'mizuatsume.html'],
+    'works/drops-term': ['main.rs'],
+    packs: ['terminal/'],
+    'packs/terminal': ['README.md', 'new-tab.css', 'new-tab.js', 'pack.json', 'terminal.css', 'terminal.html', 'terminal.js', 'viewer.html', 'viewer.js']
+  };
   // カレンダーの行を作る（cal コマンド用）。1マス4文字で、きょうの日だけ [ ] で囲む。
   function calLines(year, month, today) {
     var lines = [year + '年' + month + '月'];
@@ -292,6 +302,17 @@
       while (r >= weights[i]) { r -= weights[i]; i++; }
       var f = fortunes[i];
       print('おみくじ: ' + f.name + ' — ' + f.note, 'ok');
+    },
+    // ls: サイトの中身を一覧する（本物のシェルと同じ書き方）。ls / ls works / ls packs/terminal。
+    // ブラウザからはファイルが読めないので、一覧は SITE_TREE に書いてある。
+    // site.test.mjs が実際の中身と突き合わせて、ズレたらテストが落ちる。
+    ls: function (args) {
+      if (args.length > 1) { print('使い方: ls / ls works / ls packs/terminal', 'dim'); return; }
+      var path = (args[0] || '').replace(/\/+$/, '');
+      if (path === '.') path = '';
+      var list = SITE_TREE[path];
+      if (!list) { print('その場所はない: ' + (args[0] || '') + ' — ls / ls works / ls packs/terminal', 'dim'); return; }
+      list.forEach(function (name) { print('  ' + name); });
     },
     date: function () { print(new Date().toString()); },
     clear: function () { out.textContent = ''; },
