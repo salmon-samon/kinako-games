@@ -595,6 +595,8 @@ if (existsSync(chessHtmlPath)) {
   check('chess: chess.html に音の切り替えボタンがある', chtml.includes('id="sound-toggle"'));
   check('chess: chess.html に通算成績パネルがある', chtml.includes('id="record"') && chtml.includes('id="reset-record"'));
   check('chess: chess.html に振り返りボタンがある', chtml.includes('id="review-prev"') && chtml.includes('id="review-next"') && chtml.includes('id="review-exit"') && chtml.includes('id="review-pos"'));
+  check('chess: chess.html にヒントボタンと表示欄がある', chtml.includes('id="hint"') && chtml.includes('id="hint-text"'));
+  check('chess: chess.html にヒントのハイライト用クラスがある', chtml.includes('.hint-from') && chtml.includes('.hint-to'));
 }
 if (existsSync(chessJsPath)) {
   const cjs = readFileSync(chessJsPath, 'utf8');
@@ -643,6 +645,14 @@ try {
   check('chess: Worker が think に応答する', !!rep && rep.id === 42, JSON.stringify(replies));
   check('chess: Worker の指し手が同期実行と一致', !!rep && !!direct && rep.move.from === direct.from && rep.move.to === direct.to && (rep.move.promo || 0) === (direct.promo || 0), `worker=${JSON.stringify(rep && rep.move)} direct=${direct && (direct.from + '>' + direct.to)}`);
   check('chess: Worker の着手後FENが同期側と一致', !!rep && rep.fen === dPos.toFEN(), `worker=${rep && rep.fen} direct=${dPos.toFEN()}`);
+  // ヒント（v1.6.0.0）：hint は局面を動かさず、その局面の合法手を返す
+  // （エンジンは Math.random を使うので、同期実行と一手が食い違うことがある。合法手であることを見る）
+  wsb.onmessage({ data: { type: 'hint', id: 43, fen: wfen, level: 13 } });
+  const hrep = replies.find(r => r.type === 'hint');
+  check('chess: Worker が hint に応答する', !!hrep && hrep.id === 43, JSON.stringify(replies));
+  const hwPos = new dsb.ChessEngine.Pos(); hwPos.loadFEN(wfen);
+  const hLegal = !!hrep && !!hrep.move && hwPos.legalMoves().some(m => m.from === hrep.move.from && m.to === hrep.move.to && (m.promo || 0) === (hrep.move.promo || 0));
+  check('chess: Worker のヒントはその局面の合法手', hLegal, JSON.stringify(hrep && hrep.move));
 } catch (e) {
   check('chess-worker.js: スタブ往復の確認', false, String(e && e.stack || e));
 }
@@ -667,7 +677,7 @@ try {
       setAttribute() {},
     };
   }
-  const cids = ['board', 'status', 'moves', 'cap-white', 'cap-black', 'material', 'water-white', 'water-black', 'level', 'undo', 'newgame', 'copy-moves', 'download-pgn', 'record', 'reset-record', 'sound-toggle', 'review-prev', 'review-next', 'review-exit', 'review-pos'];
+  const cids = ['board', 'status', 'moves', 'cap-white', 'cap-black', 'material', 'water-white', 'water-black', 'level', 'undo', 'newgame', 'copy-moves', 'download-pgn', 'record', 'reset-record', 'sound-toggle', 'review-prev', 'review-next', 'review-exit', 'review-pos', 'hint', 'hint-text'];
   const cels = Object.fromEntries(cids.map(id => [id, chessEl(id)]));
   let clipboardText = null;
   let lastCreated = null;
@@ -716,8 +726,21 @@ try {
   check('chess: 最初は局面が最新', cels['review-pos'].textContent === '最新' && K.isReviewing() === false && K.getReviewIndex() === -1, `pos=${cels['review-pos'].textContent}`);
   check('chess: 最初は音がオン', K.getSoundOn() === true && cels['sound-toggle'].textContent === '音：オン' && K.getSoundLog().length === 0, `sound=${K.getSoundOn()} log=${K.getSoundLog().join(',')}`);
   check('chess: 最初はAIの強さがふつう', K.getLevelIndex() === 1 && cels.level.value === '1', `level=${K.getLevelIndex()} value=${cels.level.value}`);
+  // ヒント（v1.6.0.0）：開始局面では押せて、合法手が出る。指すと消える。
+  // （エンジンは Math.random を使うので、別に計算した手と食い違うことがある。合法手であることと、表示がその手と一致することを見る）
+  check('chess: 最初はヒントが押せる', cels.hint.disabled === false && K.getHint() === null && K.isHintPending() === false, `disabled=${cels.hint.disabled}`);
+  const hPos = new csb.ChessEngine.Pos(); hPos.loadFEN(csb.ChessEngine.START_FEN);
+  const hLegal = hPos.legalMoves();
+  cels.hint.fire('click');
+  const hint = K.getHint();
+  const hintMove = hint ? hLegal.find(m => m.from === hint.from && m.to === hint.to) : null;
+  const hintSan = hintMove ? csb.ChessEngine.toSAN(hPos, hintMove, hLegal) : null;
+  check('chess: ヒントは開始局面の合法手', !!hint && !!hintMove, `hint=${JSON.stringify(hint)}`);
+  check('chess: ヒントの文言はその手のSANと一致する', !!hint && cels['hint-text'].textContent === 'ヒント：' + hintSan + '（' + 'abcdefgh'[hint.from & 7] + (8 - (hint.from >> 3)) + '→' + 'abcdefgh'[hint.to & 7] + (8 - (hint.to >> 3)) + '）', cels['hint-text'].textContent);
+  check('chess: ヒントのマスが光る', !!hint && cels.board.children[hint.from].classList.contains('hint-from') && cels.board.children[hint.to].classList.contains('hint-to'), `hint=${JSON.stringify(hint)}`);
   K.clickSquare(52); K.clickSquare(36); // e2-e4
   check('chess: e4 のあと AI が応手する', K.getHistory().length === 2, `history=${K.getHistory().join(' ')}`);
+  check('chess: 指すとヒントが消える', K.getHint() === null && cels['hint-text'].textContent === 'ヒントはまだないよ。困ったら「ヒント」ボタン。', `hint=${JSON.stringify(K.getHint())} text=${cels['hint-text'].textContent}`);
   check('chess: e4 とAIの応手で音が2回鳴る（どちらもふつうの手）', JSON.stringify(K.getSoundLog()) === JSON.stringify(['move', 'move']), `log=${K.getSoundLog().join(',')}`);
   check('chess: 棋譜に e4 がある', K.getHistory()[0] === 'e4', K.getHistory().join(' '));
   check('chess: 手を指すと棋譜コピーが押せる', cels['copy-moves'].disabled === false, `disabled=${cels['copy-moves'].disabled}`);
@@ -739,6 +762,7 @@ try {
   check('chess: 振り返り中はステータスが振り返りになる', K.getStatus().includes('振り返り') && K.getStatus().includes('1手目') && K.getStatus().includes('全2手'), K.getStatus());
   check('chess: 振り返り中は局面表示が 1 / 2手', cels['review-pos'].textContent === '1 / 2手', cels['review-pos'].textContent);
   check('chess: 振り返り中は待ったが押せない', cels.undo.disabled === true, `disabled=${cels.undo.disabled}`);
+  check('chess: 振り返り中はヒントが押せない', cels.hint.disabled === true, `disabled=${cels.hint.disabled}`);
   K.clickSquare(52); K.clickSquare(36); // 振り返り中は指せない（e4 をもう一度、のつもり）
   check('chess: 振り返り中は指せない', K.getHistory().length === 2 && K.getFEN() === fenAfterE4, `history=${K.getHistory().join(' ')} fen=${K.getFEN()}`);
   cels['review-prev'].fire('click');
@@ -775,6 +799,7 @@ try {
   K.loadFEN('r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 0 1');
   K.clickSquare(31); K.clickSquare(13); // Qxf7#
   check('chess: Qxf7# でチェックメイト', K.isOver() === true && K.getStatus().includes('チェックメイト'), K.getStatus());
+  check('chess: 決着したらヒントが押せない', cels.hint.disabled === true, `disabled=${cels.hint.disabled}`);
   check('chess: Qxf7# で「勝ち」の音が鳴る', K.getSoundLog()[K.getSoundLog().length - 1] === 'win', `log=${K.getSoundLog().join(',')}`);
   check('chess: 勝つと通算成績に1勝が記録される', K.getRecord().w === 1 && cels.record.textContent === '1勝 0敗 0分', cels.record.textContent);
   check('chess: 成績は localStorage に保存される', store.get('kinako-chess-record') === JSON.stringify({ w: 1, l: 0, d: 0 }), store.get('kinako-chess-record'));

@@ -22,6 +22,8 @@
   .sq.capture { box-shadow: inset 0 0 0 3px rgba(255, 150, 150, 0.9); }
   .sq.lastmove { box-shadow: inset 0 0 0 2px rgba(255, 233, 168, 0.6); }
   .sq.check { background: rgba(255, 110, 110, 0.45); }
+  .sq.hint-from { outline: 3px dashed #a8e6ff; outline-offset: -3px; }
+  .sq.hint-to { box-shadow: inset 0 0 0 3px rgba(168, 230, 255, 0.95); }
   .sq:focus-visible { outline: 3px solid #ffe9a8; outline-offset: -3px; }
   /* 横のパネル */
   .side { width: min(92vw, 280px); display: flex; flex-direction: column; gap: 12px; }
@@ -95,10 +97,12 @@
       <button id="undo" type="button">待った</button>
       <button id="newgame" type="button">最初から</button>
       <button id="sound-toggle" type="button">音：オン</button>
+      <button id="hint" type="button">ヒント</button>
     </div>
+    <p id="hint-text">ヒントはまだないよ。困ったら「ヒント」ボタン。</p>
   </div>
 </div>
-<p class="hint">駒をクリック（タップ）して選んで、光ったマスへ動かすよ。プロモーションはクイーンになるよ。<br>指すたびに音が鳴るよ。取る・チェック・決着で音が変わる。音のオン／オフは「音」ボタンで切り替えられるよ。<br>棋譜はコピーだけでなく、PGNファイル（.pgn）として保存もできるよ。<br>AIの強さは選んだものが保存されて、次に開いたときもそのままになるよ。<br>振り返り：◀ ▶ で棋譜を1手ずつ戻って見られるよ。見ているあいだは指せないよ。<br>エンジンは rookie1.0-pro（検証済みの修正版）。キーボードでもマスを選べるよ。</p>
+<p class="hint">駒をクリック（タップ）して選んで、光ったマスへ動かすよ。プロモーションはクイーンになるよ。<br>指すたびに音が鳴るよ。取る・チェック・決着で音が変わる。音のオン／オフは「音」ボタンで切り替えられるよ。<br>棋譜はコピーだけでなく、PGNファイル（.pgn）として保存もできるよ。<br>AIの強さは選んだものが保存されて、次に開いたときもそのままになるよ。<br>振り返り：◀ ▶ で棋譜を1手ずつ戻って見られるよ。見ているあいだは指せないよ。<br>ヒント：困ったら「ヒント」ボタン。エンジンが選んだ手を光らせて教えてくれるよ。指すと消えるよ。<br>エンジンは rookie1.0-pro（検証済みの修正版）。キーボードでもマスを選べるよ。</p>
 <a href="../site/works.html">← ゲーム一覧へ</a>
 <script src="chess-engine.js"></script>
 <script src="chess.js"></script>

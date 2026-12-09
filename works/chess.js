@@ -33,6 +33,8 @@
   var levelEl = $('level');
   var undoBtn = $('undo');
   var newBtn = $('newgame');
+  var hintBtn = $('hint');
+  var hintTextEl = $('hint-text');
   var copyBtn = $('copy-moves');
   var pgnBtn = $('download-pgn');
   var reviewPrevBtn = $('review-prev');
@@ -163,6 +165,11 @@
   var over = false;
   var recorded = false; // この対局の決着を成績に記録したか（待ったで戻すと false に戻る）
   var lastMove = null;
+  // ヒント：エンジンが選んだ提案手（{from, to, san}）。null なら表示なし。
+  // 提案手は局面を動かさないので、指す・待った・振り返り・最初からで消える。
+  var hintMove = null;
+  var hintPending = false; // ヒントを考え中（Worker への問い合わせ中）
+  var hintId = 0; // ヒントリクエストの照合 ID。局面を作り直すたびに進めて古い応答を捨てる
 
   // AI思考用 Worker（思考中も画面・盤面操作が固まらないようにする）。
   // 使えない環境では従来どおりメインスレッドで同期実行する。
@@ -354,6 +361,8 @@
       el.classList.toggle('capture', !!(targets[sq] && targets[sq].cap));
       el.classList.toggle('lastmove', !!(lastMove && (sq === lastMove.from || sq === lastMove.to)));
       el.classList.toggle('check', sq === kingSq);
+      el.classList.toggle('hint-from', !!(hintMove && sq === hintMove.from));
+      el.classList.toggle('hint-to', !!(hintMove && sq === hintMove.to));
       el.setAttribute('aria-label', sqName(sq) + (p ? ' ' + GLYPHS[p] : ''));
     }
   }
@@ -410,6 +419,7 @@
     // ボタンの有効・無効は決着時も更新する（決着で早期 return する前に決める）
     var reviewing = reviewIndex !== null;
     undoBtn.disabled = history.length === 0 || thinking || reviewing;
+    if (hintBtn) hintBtn.disabled = over || thinking || hintPending || reviewing || pos.turn !== 1;
     copyBtn.disabled = history.length === 0;
     pgnBtn.disabled = history.length === 0;
     if (reviewPrevBtn) reviewPrevBtn.disabled = history.length === 0 || thinking || (reviewing && reviewIndex === 0);
@@ -449,6 +459,7 @@
     history.push({ m: m, san: san });
     lastMove = m;
     selected = -1;
+    clearHint(); // 指したら提案手は古くなるので消す
     playSound(moveSoundKind(m));
     if (!skipNotify) notifyWorkerMove(m, fenBefore, pos.toFEN());
     refresh();
@@ -461,6 +472,40 @@
     if (pos.inCheck()) return 'check';
     if (m.cap) return 'capture';
     return 'move';
+  }
+
+  // ---- ヒント（v1.6.0.0） ----
+  // エンジンに今の局面の提案手を聞いて、盤面に光らせて SAN で出す。
+  // 局面は動かさない（Worker の hint は make しない）。強さは今選んでいる AI の強さと同じ。
+  function clearHint() {
+    if (!hintMove && hintTextEl && hintTextEl.textContent === 'ヒントはまだないよ。困ったら「ヒント」ボタン。') return;
+    hintMove = null;
+    if (hintTextEl) hintTextEl.textContent = 'ヒントはまだないよ。困ったら「ヒント」ボタン。';
+  }
+  function showHint(m) {
+    hintPending = false;
+    if (!m) {
+      hintMove = null;
+      if (hintTextEl) hintTextEl.textContent = 'ヒントが見つからなかったよ。';
+      refresh();
+      return;
+    }
+    var san = E.toSAN(pos, m, legalHere);
+    hintMove = { from: m.from, to: m.to, san: san };
+    if (hintTextEl) hintTextEl.textContent = 'ヒント：' + san + '（' + sqName(m.from) + '→' + sqName(m.to) + '）';
+    refresh();
+  }
+  function requestHint() {
+    if (over || thinking || hintPending || reviewIndex !== null || pos.turn !== 1) return;
+    hintPending = true;
+    if (hintTextEl) hintTextEl.textContent = 'ヒントを考え中…';
+    refresh();
+    var w = getWorker();
+    if (!w) { showHint(E.chooseMove(pos, currentLevel().level, 0, 0)); return; }
+    var id = ++hintId;
+    try {
+      w.postMessage({ type: 'hint', id: id, fen: pos.toFEN(), level: currentLevel().level });
+    } catch (e) { onWorkerError(); }
   }
 
   // ---- Worker まわり ----
@@ -484,6 +529,8 @@
       try { aiWorker.terminate(); } catch (e) { /* 終了できなくても同期実行に切り替わるだけ */ }
       aiWorker = null;
     }
+    // ヒント待ちだったら、その場で同期実行に切り替えて止めない
+    if (hintPending) showHint(E.chooseMove(pos, currentLevel().level, 0, 0));
     // 思考中だったら、その場で同期実行に切り替えて対局を止めない
     if (thinking) aiMoveSync(0);
   }
@@ -503,6 +550,8 @@
   // 局面を作り直したときに Worker 側も合わせ直し、思考中だった応答を無効化する
   function syncWorker() {
     thinkId++;
+    hintId++; // ヒントの古い応答も捨てる
+    if (hintPending) { hintPending = false; clearHint(); }
     var w = getWorker();
     if (!w) return;
     try { w.postMessage({ type: 'sync', fen: pos.toFEN() }); } catch (e) { onWorkerError(); }
@@ -511,6 +560,18 @@
   function onWorkerMessage(ev) {
     var msg = ev.data || {};
     if (msg.type === 'error') { onWorkerError(); return; }
+    if (msg.type === 'hint') {
+      if (!hintPending || msg.id !== hintId) return; // 古い応答は捨てる
+      hintPending = false;
+      if (!msg.move) { showHint(null); return; }
+      var hm = null;
+      for (var i = 0; i < legalHere.length; i++) {
+        var cand = legalHere[i];
+        if (cand.from === msg.move.from && cand.to === msg.move.to && (cand.promo || 0) === (msg.move.promo || 0)) { hm = cand; break; }
+      }
+      showHint(hm);
+      return;
+    }
     if (msg.type !== 'move') return;
     if (!thinking || msg.id !== thinkId) return; // 古い応答は捨てる
     thinking = false;
@@ -588,6 +649,7 @@
     recorded = false;
     lastMove = history.length ? history[history.length - 1].m : null;
     selected = -1;
+    clearHint();
     syncWorker();
     refresh();
   }
@@ -602,6 +664,7 @@
     pos.unmake(history[reviewIndex].m);
     lastMove = reviewIndex > 0 ? history[reviewIndex - 1].m : null;
     selected = -1;
+    clearHint();
     syncWorker();
     refresh();
   }
@@ -613,6 +676,7 @@
     lastMove = history[reviewIndex].m;
     reviewIndex++;
     selected = -1;
+    clearHint();
     syncWorker();
     if (reviewIndex >= history.length) reviewIndex = null;
     refresh();
@@ -627,6 +691,7 @@
     lastMove = history.length ? history[history.length - 1].m : null;
     reviewIndex = null;
     selected = -1;
+    clearHint();
     syncWorker();
     refresh();
   }
@@ -641,6 +706,7 @@
     over = false;
     recorded = false;
     lastMove = null;
+    clearHint();
     syncWorker();
     refresh();
   }
@@ -669,6 +735,7 @@
   }
   undoBtn.addEventListener('click', undo);
   newBtn.addEventListener('click', newGame);
+  if (hintBtn) hintBtn.addEventListener('click', requestHint);
   copyBtn.addEventListener('click', copyMoves);
   pgnBtn.addEventListener('click', downloadPgn);
   if (reviewPrevBtn) reviewPrevBtn.addEventListener('click', reviewPrev);
@@ -703,6 +770,7 @@
       over = false;
       recorded = false;
       lastMove = null;
+      clearHint();
       syncWorker();
       refresh();
     },
@@ -721,6 +789,9 @@
     getReviewIndex: function () { return reviewIndex === null ? -1 : reviewIndex; },
     reviewPrev: reviewPrev,
     reviewNext: reviewNext,
-    exitReview: exitReview
+    exitReview: exitReview,
+    requestHint: requestHint,
+    getHint: function () { return hintMove ? { from: hintMove.from, to: hintMove.to, san: hintMove.san } : null; },
+    isHintPending: function () { return hintPending; }
   };
 })();

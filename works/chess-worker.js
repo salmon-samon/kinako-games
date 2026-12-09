@@ -8,6 +8,7 @@
      { type: 'apply', move: {from,to,promo}, fenBefore, fenAfter }  着手を反映する
      { type: 'sync', fen }                          局面を作り直して合わせる（最初から・待った・FEN読み込み）
      { type: 'think', id, fen, level }              思考して { type: 'move', id, move, fen } で返す
+     { type: 'hint', id, fen, level }               ヒントを考えて { type: 'hint', id, move } で返す（局面は動かさない）
    fen が手元の局面と違うときは読み込み直すので、メッセージが欠けても自己回復する。 */
 'use strict';
 importScripts('chess-engine.js');
@@ -60,6 +61,10 @@ self.onmessage = function (ev) {
       }
       tp.make(best);
       self.postMessage({ type: 'move', id: msg.id, move: moveData(best), fen: tp.toFEN() });
+    } else if (msg.type === 'hint') {
+      var hp = ensurePos(msg.fen);
+      var hbest = E.chooseMove(hp, msg.level, 0, 0);
+      self.postMessage({ type: 'hint', id: msg.id, move: hbest ? moveData(hbest) : null });
     }
   } catch (err) {
     self.postMessage({ type: 'error', id: msg.id || 0, message: String(err && err.message || err) });
