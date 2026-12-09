@@ -37,6 +37,14 @@
       return Array.isArray(v) ? v : [];
     } catch (e) { return []; }
   }
+  // エイリアス（短い名前→コマンド）を localStorage に保存する。本物のシェルと同じ書き方。
+  function loadAliases() {
+    try {
+      var v = JSON.parse(localStorage.getItem('kinako-aliases') || '{}');
+      return v && typeof v === 'object' && !Array.isArray(v) ? v : {};
+    } catch (e) { return {}; }
+  }
+  function saveAliases(a) { localStorage.setItem('kinako-aliases', JSON.stringify(a)); }
   var COMMANDS = {
     help: function () {
       print('使えるコマンド:');
@@ -58,6 +66,8 @@
       print('  !^              直前のコマンドの最初の引数をもう一度打つ');
       print('  !*              直前のコマンドの全部の引数をもう一度打つ');
       print('  ^<古い文字>^<新しい文字>^  直前のコマンドの文字を置き換えてもう一度打つ');
+      print('  alias [名前 コマンド...]  よく使うコマンドに短い名前を付ける（例: alias g glass）');
+      print('  unalias <名前>  エイリアスを消す');
       print('  open <ページ>   ページを開く (top/about/works/log/notes/terminal/chess/mizuatsume/glass-break/drops)');
       print('  tab list        カスタムタブ一覧');
       print('  tab rm <名前>   カスタムタブを消す');
@@ -152,6 +162,34 @@
       if (!history.length) { print('まだコマンドを打ってない', 'dim'); return; }
       history.forEach(function (h, i) { print('  ' + (i + 1) + '  ' + h); });
     },
+    // alias: 短い名前をコマンドに付ける。alias だけなら一覧を出す（本物のシェルと同じ書き方）。
+    // 名前は1語で、! や ^ で始まる名前は作れない（履歴展開と被るため）。
+    alias: function (args) {
+      var a = loadAliases();
+      if (!args.length) {
+        var names = Object.keys(a);
+        if (!names.length) { print('エイリアスはまだない。alias <名前> <コマンド...> で作れる（例: alias g glass）', 'dim'); return; }
+        names.forEach(function (n) { print('  ' + n + ' = ' + a[n]); });
+        return;
+      }
+      var name = args[0].toLowerCase();
+      var value = args.slice(1).join(' ');
+      if (!value) { print('使い方: alias / alias <名前> <コマンド...> / unalias <名前>', 'dim'); return; }
+      if (name[0] === '!' || name[0] === '^') { print('その名前ではエイリアスを作れない: ' + name, 'dim'); return; }
+      a[name] = value;
+      saveAliases(a);
+      print('エイリアス: ' + name + ' = ' + value, 'ok');
+    },
+    // unalias: エイリアスを1つ消す（本物のシェルと同じ書き方）。
+    unalias: function (args) {
+      if (!args[0]) { print('使い方: unalias <名前>', 'dim'); return; }
+      var a = loadAliases();
+      var name = args[0].toLowerCase();
+      if (!a[name]) { print('その名前のエイリアスはない: ' + name, 'dim'); return; }
+      delete a[name];
+      saveAliases(a);
+      print('消した: ' + name, 'ok');
+    },
     packs: function () { COMMANDS.pack(); },
     date: function () { print(new Date().toString()); },
     clear: function () { out.textContent = ''; },
@@ -181,7 +219,7 @@
       print('使い方: tab list / tab rm <名前>', 'dim');
     }
   };
-  function run(raw) {
+  function run(raw, fromAlias) {
     var line = raw.trim();
     print('kinako@glass:~$ ' + line, 'cmd');
     if (!line) return;
@@ -292,6 +330,17 @@
       if (found[0] === '!') { print('!文字の中身がまた ! なので、もう一度展開しない: ' + found, 'dim'); return; }
       run(found);
       return;
+    }
+    // エイリアス: 短い名前を中身のコマンドに置き換えてもう一度打つ（本物のシェルと同じ書き方）。
+    // 1回だけ展開する（中身がまたエイリアスでも、もう一度は展開しない。無限に回らないため）。
+    // alias / unalias 自身は展開しない（管理コマンドが乗っ取られないため）。
+    // 打ったあとの引数は中身の後ろに付く（alias oc open chess のあとの oc log なら open chess log）。
+    if (!fromAlias && cmd !== 'alias' && cmd !== 'unalias') {
+      var aliased = loadAliases()[cmd];
+      if (aliased) {
+        run(aliased + (args.length ? ' ' + args.join(' ') : ''), true);
+        return;
+      }
     }
     var fn = COMMANDS[cmd];
     if (fn) fn(args);
