@@ -3,7 +3,9 @@
 // build-site.mjs が全ページのタブバー／フッター／head に配る。
 // ページを増やすときも、まずここに1行足してから build する。
 
-export const VERSION = '1.6.0.0';
+// 版数の「正」は site/version.js（v1.6.1.0で移した）。ここは再掲するだけ。
+import { VERSION } from './version.js';
+export { VERSION };
 
 export const SITE_NAME = 'きなこのサイト';
 

@@ -36,6 +36,54 @@ function hasClass(tag, cls) {
 // バージョンは常に4要素 x.y.z.α（CHANGELOG.md 冒頭のルール）
 check('VERSIONは4要素', /^\d+\.\d+\.\d+\.\d+$/.test(VERSION), `VERSION=${VERSION}`);
 
+// ===== version.js: 版数の「正」はこの1ファイル =====
+const versionJsPath = resolve(siteDir, 'version.js');
+check('version.js が存在', existsSync(versionJsPath));
+if (existsSync(versionJsPath)) {
+  const versionJs = readFileSync(versionJsPath, 'utf8');
+  try {
+    execFileSync(process.execPath, ['--check', versionJsPath], { stdio: 'pipe' });
+    check('version.js 構文チェック', true);
+  } catch (e) {
+    check('version.js 構文チェック', false, String(e.stderr || e.message));
+  }
+  // site.config.mjs が version.js の VERSION をそのまま使っている
+  const m = versionJs.match(/const VERSION = '([^']+)'/);
+  check('version.js の VERSION が config と一致', !!m && m[1] === VERSION,
+    m ? `version.js=${m[1]} config=${VERSION}` : 'VERSION の定義が見つからない');
+  // スタブの document で動かす: [data-version] に v + VERSION が埋まる
+  try {
+    const span = { textContent: '' };
+    const docStub = {
+      readyState: 'complete',
+      querySelectorAll: () => [span],
+      addEventListener: () => { throw new Error('complete なのに DOMContentLoaded を待った'); },
+    };
+    vm.runInNewContext(versionJs, { document: docStub, module: {} });
+    check('version.js が [data-version] を埋める', span.textContent === 'v' + VERSION,
+      `span=${JSON.stringify(span.textContent)} expected=${JSON.stringify('v' + VERSION)}`);
+  } catch (e) {
+    check('version.js が [data-version] を埋める', false, String(e && e.message || e));
+  }
+  // loading 中なら DOMContentLoaded を待つ
+  try {
+    const span = { textContent: '' };
+    let listener = null;
+    const docStub = {
+      readyState: 'loading',
+      querySelectorAll: () => [span],
+      addEventListener: (type, fn) => { listener = fn; },
+    };
+    vm.runInNewContext(versionJs, { document: docStub, module: {} });
+    check('version.js は loading 中はまだ埋めない', span.textContent === '', `span=${JSON.stringify(span.textContent)}`);
+    if (listener) listener();
+    check('version.js は DOMContentLoaded で埋める', span.textContent === 'v' + VERSION,
+      `span=${JSON.stringify(span.textContent)}`);
+  } catch (e) {
+    check('version.js は DOMContentLoaded で埋める', false, String(e && e.message || e));
+  }
+}
+
 // ===== 1〜6: ページごとのチェック =====
 for (const page of PAGES) {
   const path = resolve(siteDir, page.file);
@@ -67,10 +115,13 @@ for (const page of PAGES) {
   const stray = tabs.filter(t => !hasClass(t, 'active') && attr(t, 'aria-current') !== null);
   check(`非activeタブにaria-current無し: ${page.file}`, stray.length === 0, `stray=${stray.length}`);
 
-  // 3. フッターが config の VERSION と一致する
+  // 3. フッターは版数を焼き込まず、[data-version] を version.js が埋める形
   const footer = html.match(/<footer>([\s\S]*?)<\/footer>/);
-  check(`フッター: ${page.file}`, !!footer && footer[1].trim() === `${SITE_NAME} v${VERSION}`,
-    footer ? `footer=${JSON.stringify(footer[1].trim())} expected=${JSON.stringify(`${SITE_NAME} v${VERSION}`)}` : 'footerタグ無し');
+  check(`フッター: ${page.file}`, !!footer && footer[1].includes('<span data-version></span>'),
+    footer ? `footer=${JSON.stringify(footer[1].trim())}` : 'footerタグ無し');
+  check(`フッターに版数の焼き込み無し: ${page.file}`, !!footer && !/v\d+\.\d+\.\d+\.\d+/.test(footer[1]),
+    footer ? `footer=${JSON.stringify(footer[1].trim())}` : 'footerタグ無し');
+  check(`version.js の読み込み: ${page.file}`, html.includes('<script src="version.js"></script>'));
 
   // 4. <title> が config と一致し、meta description がある
   const title = html.match(/<title>([\s\S]*?)<\/title>/);
@@ -217,7 +268,24 @@ if (existsSync(termPath)) {
   check('pack: terminal に入力欄がある', thtml.includes('id="term-in"') && thtml.includes('id="term-out"'));
   check('pack: terminal にインラインstyle無し', !thtml.includes('style="'));
   const tfooter = thtml.match(/<footer>([\s\S]*?)<\/footer>/);
-  check('pack: terminal のフッター版数', !!tfooter && tfooter[1].trim() === `${SITE_NAME} v${VERSION}`);
+  check('pack: terminal のフッターは [data-version] 形', !!tfooter && tfooter[1].includes('<span data-version></span>'),
+    tfooter ? `footer=${JSON.stringify(tfooter[1].trim())}` : 'footerタグ無し');
+  check('pack: terminal のフッターに版数の焼き込み無し', !!tfooter && !/v\d+\.\d+\.\d+\.\d+/.test(tfooter[1]),
+    tfooter ? `footer=${JSON.stringify(tfooter[1].trim())}` : 'footerタグ無し');
+  check('pack: terminal は ../../version.js を読む', thtml.includes('<script src="../../version.js"></script>'));
+  // viewer.html も同じ形（build-site.mjs の管理外なので、ここで見る）
+  const viewerPath = resolve(packDir, 'viewer.html');
+  if (existsSync(viewerPath)) {
+    const vhtml = readFileSync(viewerPath, 'utf8');
+    const vfooter = vhtml.match(/<footer>([\s\S]*?)<\/footer>/);
+    check('pack: viewer のフッターは [data-version] 形', !!vfooter && vfooter[1].includes('<span data-version></span>'),
+      vfooter ? `footer=${JSON.stringify(vfooter[1].trim())}` : 'footerタグ無し');
+    check('pack: viewer のフッターに版数の焼き込み無し', !!vfooter && !/v\d+\.\d+\.\d+\.\d+/.test(vfooter[1]),
+      vfooter ? `footer=${JSON.stringify(vfooter[1].trim())}` : 'footerタグ無し');
+    check('pack: viewer は ../../version.js を読む', vhtml.includes('<script src="../../version.js"></script>'));
+  } else {
+    check('pack: viewer.html が存在', false);
+  }
   // パック無効時は terminal.html はサイトからリンクされない置物になるので、
   // タブまわりのチェックは有効なときだけ行う（無効時の痕跡なしは本体ページ側で確認済み）
   if (HAS_NEW_TAB) {

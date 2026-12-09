@@ -1,6 +1,8 @@
 // サイトの共通部分を site.config.mjs から全ページに配る（v1.0.0で導入）。
-// 配るもの: タブバー（今いるページに active + aria-current）、フッターのバージョン、
-//           <title>、meta description、favicon。
+// 配るもの: タブバー（今いるページに active + aria-current）、フッター、
+//           <title>、meta description、favicon、版数表示用の version.js。
+// 版数そのものは version.js が「正」で、ここは焼き込まない（v1.6.1.0で変更）。
+// フッターには <span data-version> だけ置き、version.js が実行時に版数を埋める。
 // 使い方: node build-site.mjs
 //   - ページの本文は触らない。共通部分だけを置き換えるので何度実行しても同じ結果になる。
 //   - notes.html の本文（MD生成部分）にも触らない。build-notes.mjs と併用できる。
@@ -55,7 +57,7 @@ for (const page of PAGES) {
   html = html.replace(/<header class="tabbar">[\s\S]*?<\/header>/, tabbar(page.file));
 
   if (!/<footer>[\s\S]*?<\/footer>/.test(html)) { console.error(`NG: ${page.file} に footer が無い`); failed++; continue; }
-  html = html.replace(/<footer>[\s\S]*?<\/footer>/, `<footer>${SITE_NAME} v${VERSION}</footer>`);
+  html = html.replace(/<footer>[\s\S]*?<\/footer>/, `<footer>${SITE_NAME} <span data-version></span></footer>`);
 
   if (!/<title>[\s\S]*?<\/title>/.test(html)) { console.error(`NG: ${page.file} に title が無い`); failed++; continue; }
   html = html.replace(/<title>[\s\S]*?<\/title>/, `<title>${page.title}</title>`);
@@ -79,6 +81,10 @@ for (const page of PAGES) {
     html = html.replace(/(<link rel="stylesheet" href="style\.css">\n)/, `$1${PACK_CSS_LINE}\n`);
     html = html.replace(/<\/body>/, `${PACK_SCRIPT_LINE}\n</body>`);
   }
+
+  // 版数表示用の version.js: まず既存の配布分を剥がしてから配り直す
+  html = html.replace(/<script src="version\.js"><\/script>\n/g, '');
+  html = html.replace(/<\/body>/, `<script src="version.js"></script>\n</body>`);
 
   if (html !== before) {
     writeFileSync(path, html);
@@ -104,8 +110,11 @@ for (const page of ACTIVE_PACK_PAGES) {
   if (!/<header class="tabbar">[\s\S]*?<\/header>/.test(html)) { console.error(`NG: ${page.file} に tabbar が無い`); failed++; continue; }
   html = html.replace(/<header class="tabbar">[\s\S]*?<\/header>/, tabbar(page.file, '../../'));
   if (/<footer>[\s\S]*?<\/footer>/.test(html)) {
-    html = html.replace(/<footer>[\s\S]*?<\/footer>/, `<footer>${SITE_NAME} v${VERSION}</footer>`);
+    html = html.replace(/<footer>[\s\S]*?<\/footer>/, `<footer>${SITE_NAME} <span data-version></span></footer>`);
   }
+  // 版数表示用の version.js（パック内ページからは ../../ 起点）
+  html = html.replace(/<script src="\.\.\/\.\.\/version\.js"><\/script>\n/g, '');
+  html = html.replace(/<\/body>/, `<script src="../../version.js"></script>\n</body>`);
   if (/<title>[\s\S]*?<\/title>/.test(html)) {
     html = html.replace(/<title>[\s\S]*?<\/title>/, `<title>${page.title}</title>`);
   }
@@ -127,4 +136,4 @@ for (const f of readdirSync(new URL('.', import.meta.url))) {
 }
 
 if (failed) { console.error(`build-site: ${failed} 件の問題`); process.exit(1); }
-console.log(`build-site: v${VERSION} を ${PAGES.length + ACTIVE_PACK_PAGES.length} ページに配った（パック: ${ACTIVE_PACK_PAGES.map(p => p.pack).join(', ') || 'なし'}）`);
+console.log(`build-site: 共通部分を ${PAGES.length + ACTIVE_PACK_PAGES.length} ページに配った（パック: ${ACTIVE_PACK_PAGES.map(p => p.pack).join(', ') || 'なし'}、版数は version.js v${VERSION} から読む）`);
