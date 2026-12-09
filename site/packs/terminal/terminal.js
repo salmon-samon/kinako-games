@@ -47,7 +47,7 @@
       print('  drop            グラスにしずくを1滴ためる');
       print('  log [all]       最近のサイトのログ（all で全部）');
       print('  notes           ノートの見出し一覧');
-      print('  history [-c] [n]  打ったコマンドの一覧（-c で履歴を消す・n で直近 n 件だけ）');
+      print('  history [-c] [n]  打ったコマンドの一覧（-c で履歴を消す・-d <n> で n 番目を消す・n で直近 n 件だけ）');
       print('  !<番号>        history の番号のコマンドをもう一度打つ');
       print('  !!              直前のコマンドをもう一度打つ');
       print('  !-<n>          n 個前に打ったコマンドをもう一度打つ');
@@ -123,10 +123,21 @@
     // 打ったコマンドの一覧を番号付きで出す。history 自身も最後に入る（本物のシェルと同じ）。
     // history -c は履歴を消す（history -c 自身も含めて空になる。本物のシェルと同じ）。
     // history n は直近 n 件だけ出す（本物のシェルと同じ書き方）。番号は通し番号のまま。
+    // history -d n は n 番目の1件だけ消す（本物のシェルと同じ書き方）。
+    // 番号は消したあと詰まる。自分自身（history -d n の行）を指す番号なら自分が消える。
     history: function (args) {
       if (args[0] === '-c') { history = []; histIdx = 0; print('履歴を消した', 'ok'); return; }
+      if (args[0] === '-d') {
+        if (!args[1] || !/^\d+$/.test(args[1]) || parseInt(args[1], 10) < 1) { print('使い方: history / history -c / history -d <n> / history <n>', 'dim'); return; }
+        var d = parseInt(args[1], 10);
+        if (d > history.length) { print('その番号のコマンドはない: history -d ' + d + '（1〜' + history.length + '）', 'dim'); return; }
+        var removed = history.splice(d - 1, 1)[0];
+        histIdx = history.length;
+        print('消した: ' + d + ' ' + removed, 'ok');
+        return;
+      }
       if (args[0]) {
-        if (!/^\d+$/.test(args[0]) || parseInt(args[0], 10) < 1) { print('使い方: history / history -c / history <n>', 'dim'); return; }
+        if (!/^\d+$/.test(args[0]) || parseInt(args[0], 10) < 1) { print('使い方: history / history -c / history -d <n> / history <n>', 'dim'); return; }
         var n = parseInt(args[0], 10);
         if (!history.length) { print('まだコマンドを打ってない', 'dim'); return; }
         var start = Math.max(0, history.length - n);

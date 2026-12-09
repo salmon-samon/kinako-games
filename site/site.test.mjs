@@ -415,6 +415,22 @@ try {
   check('terminal: !?lass（末尾の ? なし）で直近の glass がもう一度出る', outText().split('グラス: いま 30 / 30 滴').length - 1 === 5, outText());
   tin.value = '!?'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
   check('terminal: !? だけは使い方の案内', outText().includes('使い方: !?'), outText());
+  tin.value = 'help'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: help に history -d がある', outText().includes('-d <n>'));
+  tin.value = 'history -d 3'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: history -d 3 で 3 番目が消える', outText().includes('消した: 3 history'), outText());
+  tin.value = 'history'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: history -d のあとは番号が詰まる', outText().includes('  3  help') && outText().includes('  25  history -d 3') && outText().includes('  26  history'), outText());
+  tin.value = 'history -d 99'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: history -d 99 は範囲外の案内', outText().includes('その番号のコマンドはない'), outText());
+  tin.value = 'history -d abc'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: history -d abc は使い方の案内', outText().includes('使い方: history'), outText());
+  tin.value = 'history -d'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: history -d だけは使い方の案内', outText().includes('使い方: history'), outText());
+  tin.value = 'history -d 30'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: history -d で自分自身も消せる', outText().includes('消した: 30 history -d 30'), outText());
+  tin.value = 'history'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: 消した自分自身は history に出ない', !outText().includes('  30  history -d 30') && outText().includes('  29  history -d'), outText());
 } catch (e) {
   check('terminal.js: スタブ動作確認', false, String(e && e.stack || e));
 }
