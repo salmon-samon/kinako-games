@@ -1096,6 +1096,35 @@ try {
   check('terminal: which uniq は組み込みコマンド', outText().includes('uniq: 組み込みコマンド'), outText());
   tin.value = 'help uniq'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
   check('terminal: help uniq は uniq の使い方だけ出す', outText().includes('uniq [-cdu]'), outText());
+  // tac: ファイルの行を逆さまに出す（cat の逆。sort -r とは別で、並べ替えはしない）
+  // 期待値は実ファイルをテスト側で逆さまに直す（tac の逆さまそのものは実装と別に書く）
+  function tacOut(lines) { return lines.slice().reverse(); }
+  tin.value = 'help'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: help に tac がある', outText().includes('tac <ファイル>'), outText());
+  before = tout.children.length;
+  tin.value = 'tac notes.md'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: tac notes.md は行を逆さまに出す', newOut(before).includes(tacOut(notesLines).join('\n')), newOut(before));
+  check('terminal: tac notes.md の最初は notes.md の最後の行', newOut(before).split('\n')[1] === notesLines[notesLines.length - 1], newOut(before));
+  check('terminal: tac notes.md の最後は notes.md の最初の行', newOut(before).split('\n').pop() === notesLines[0], newOut(before));
+  tin.value = 'cd works'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  before = tout.children.length;
+  tin.value = 'tac chess.html'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: cd したあと tac chess.html は移動先のファイルを出す', newOut(before).includes(tacOut(chessLines).join('\n')), newOut(before));
+  tin.value = 'cd'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  tin.value = 'tac hogehoge'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: tac hogehoge はないファイルの案内', outText().includes('そのファイルはない: hogehoge'), outText());
+  tin.value = 'tac'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: tac は引数なしだと使い方の案内', outText().includes('使い方: tac'), outText());
+  tin.value = 'tac notes.md version.js'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: tac はファイルが2つだと使い方の案内', outText().includes('使い方: tac'), outText());
+  tsandbox.fetch = function () { return stubFetch('fail'); };
+  tin.value = 'tac notes.md'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: tac の fetch 失敗は案内', outText().includes('そのファイルは読めない: notes.md'), outText());
+  tsandbox.fetch = function (url) { return stubFetch('ok', url); };
+  tin.value = 'which tac'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: which tac は組み込みコマンド', outText().includes('tac: 組み込みコマンド'), outText());
+  tin.value = 'help tac'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: help tac は tac の使い方だけ出す', outText().includes('tac <ファイル>'), outText());
 } catch (e) {
   check('terminal.js: スタブ動作確認', false, String(e && e.stack || e));
 }

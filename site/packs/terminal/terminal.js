@@ -83,6 +83,7 @@
     { keys: ['wc'], line: '  wc [-lwc] <ファイル>...  行数・単語数・文字数を数える（wc notes.md）' },
     { keys: ['sort'], line: '  sort [-rnu] <ファイル>  ファイルの行を並べ替える（sort notes.md）' },
     { keys: ['uniq'], line: '  uniq [-cdu] <ファイル>  隣り合った重なった行を1つにする（uniq notes.md）' },
+    { keys: ['tac'], line: '  tac <ファイル>  ファイルの行を逆さまに出す（tac notes.md）' },
     { keys: ['open'], line: '  open <ページ>   ページを開く (top/about/works/log/notes/terminal/chess/mizuatsume/glass-break/drops)' },
     { keys: ['tab'], line: '  tab list        カスタムタブ一覧' },
     { keys: ['tab'], line: '  tab rm <名前>   カスタムタブを消す' },
@@ -608,6 +609,23 @@
           if (uniqOnly && g.n > 1) return;
           print(count ? '  ' + g.n + ' ' + g.line : g.line);
         });
+      }, function () { print('そのファイルは読めない: ' + path, 'dim'); });
+    },
+    // tac: ファイルの行を逆さまに出す（cat の逆。本物のシェルと同じ書き方）。
+    // tac <ファイル> なら行を下から上へ出す。場所は今いる場所からの相対パスで、
+    // / で始まればトップから。読めるのは ls に出るサイト内のファイルだけ。
+    // ブラウザからはファイルが読めないので fetch で取る。
+    tac: function (args) {
+      if (args.length !== 1) { print('使い方: tac <ファイル>（例: tac notes.md）', 'dim'); return; }
+      var path = resolvePath(args[0]);
+      if (!isSiteFile(path)) { print('そのファイルはない: ' + args[0] + ' — ls で場所を確かめて', 'dim'); return; }
+      if (typeof fetch !== 'function') { print('この環境ではファイルが読めない（' + path + ' を開いてみて）', 'dim'); return; }
+      // works/ は site/ の外（リポジトリ直下）にあるので、1つ多く ../ を付ける。
+      var url = ROOT + (path.indexOf('works/') === 0 ? '../' : '') + path;
+      fetch(url).then(function (r) { return r.text(); }).then(function (text) {
+        var lines = text.split('\n');
+        if (lines.length && lines[lines.length - 1] === '') lines.pop();
+        lines.reverse().forEach(function (line) { print(line); });
       }, function () { print('そのファイルは読めない: ' + path, 'dim'); });
     },
     clear: function () { out.textContent = ''; },
