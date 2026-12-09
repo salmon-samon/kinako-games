@@ -45,35 +45,64 @@
     } catch (e) { return {}; }
   }
   function saveAliases(a) { localStorage.setItem('kinako-aliases', JSON.stringify(a)); }
+  // help の一覧と help <コマンド> の両方で使う、コマンドごとの使い方1行。
+  // keys は呼び名（別名・履歴展開の書き方も含む）、line は help 一覧に出す行そのもの。
+  var HELP = [
+    { keys: ['help'], line: '  help [コマンド]   この一覧（コマンドを付けるとその使い方だけ）' },
+    { keys: ['version', 'ver'], line: '  version         サイトのバージョン' },
+    { keys: ['about', 'whoami'], line: '  about / whoami  きなこについて' },
+    { keys: ['works'], line: '  works           作品一覧' },
+    { keys: ['glass'], line: '  glass           グラスのしずく状況' },
+    { keys: ['drop'], line: '  drop            グラスにしずくを1滴ためる' },
+    { keys: ['log'], line: '  log [all]       最近のサイトのログ（all で全部）' },
+    { keys: ['notes'], line: '  notes           ノートの見出し一覧' },
+    { keys: ['history'], line: '  history [-c] [n]  打ったコマンドの一覧（-c で履歴を消す・-d <n> で n 番目を消す・n で直近 n 件だけ）' },
+    { keys: ['!n', '!<番号>'], line: '  !<番号>        history の番号のコマンドをもう一度打つ' },
+    { keys: ['!!'], line: '  !!              直前のコマンドをもう一度打つ' },
+    { keys: ['!-n', '!-<n>'], line: '  !-<n>          n 個前に打ったコマンドをもう一度打つ' },
+    { keys: ['!文字', '!<文字>'], line: '  !<文字>        その文字で始まる直近のコマンドをもう一度打つ' },
+    { keys: ['!?', '!?<文字>?'], line: '  !?<文字>?     その文字を含む直近のコマンドをもう一度打つ' },
+    { keys: ['!$'], line: '  !$              直前のコマンドの最後の単語をもう一度打つ' },
+    { keys: ['!^'], line: '  !^              直前のコマンドの最初の引数をもう一度打つ' },
+    { keys: ['!*'], line: '  !*              直前のコマンドの全部の引数をもう一度打つ' },
+    { keys: ['^', '^<古い文字>^<新しい文字>^'], line: '  ^<古い文字>^<新しい文字>^  直前のコマンドの文字を置き換えてもう一度打つ' },
+    { keys: ['alias'], line: '  alias [名前 コマンド...]  よく使うコマンドに短い名前を付ける（例: alias g glass）' },
+    { keys: ['unalias'], line: '  unalias <名前>  エイリアスを消す' },
+    { keys: ['which'], line: '  which <名前>...  名前がエイリアスか組み込みコマンドかを調べる（例: which g）' },
+    { keys: ['open'], line: '  open <ページ>   ページを開く (top/about/works/log/notes/terminal/chess/mizuatsume/glass-break/drops)' },
+    { keys: ['tab'], line: '  tab list        カスタムタブ一覧' },
+    { keys: ['tab'], line: '  tab rm <名前>   カスタムタブを消す' },
+    { keys: ['pack', 'packs'], line: '  pack            この拡張パックの情報' },
+    { keys: ['date', 'echo', 'clear', 'exit'], line: '  date / echo <文字> / clear / exit' }
+  ];
+  function helpLineFor(name) {
+    for (var i = 0; i < HELP.length; i++) {
+      if (HELP[i].keys.indexOf(name) !== -1) return HELP[i].line;
+    }
+    return null;
+  }
   var COMMANDS = {
-    help: function () {
-      print('使えるコマンド:');
-      print('  help            この一覧');
-      print('  version         サイトのバージョン');
-      print('  about / whoami  きなこについて');
-      print('  works           作品一覧');
-      print('  glass           グラスのしずく状況');
-      print('  drop            グラスにしずくを1滴ためる');
-      print('  log [all]       最近のサイトのログ（all で全部）');
-      print('  notes           ノートの見出し一覧');
-      print('  history [-c] [n]  打ったコマンドの一覧（-c で履歴を消す・-d <n> で n 番目を消す・n で直近 n 件だけ）');
-      print('  !<番号>        history の番号のコマンドをもう一度打つ');
-      print('  !!              直前のコマンドをもう一度打つ');
-      print('  !-<n>          n 個前に打ったコマンドをもう一度打つ');
-      print('  !<文字>        その文字で始まる直近のコマンドをもう一度打つ');
-      print('  !?<文字>?     その文字を含む直近のコマンドをもう一度打つ');
-      print('  !$              直前のコマンドの最後の単語をもう一度打つ');
-      print('  !^              直前のコマンドの最初の引数をもう一度打つ');
-      print('  !*              直前のコマンドの全部の引数をもう一度打つ');
-      print('  ^<古い文字>^<新しい文字>^  直前のコマンドの文字を置き換えてもう一度打つ');
-      print('  alias [名前 コマンド...]  よく使うコマンドに短い名前を付ける（例: alias g glass）');
-      print('  unalias <名前>  エイリアスを消す');
-      print('  which <名前>...  名前がエイリアスか組み込みコマンドかを調べる（例: which g）');
-      print('  open <ページ>   ページを開く (top/about/works/log/notes/terminal/chess/mizuatsume/glass-break/drops)');
-      print('  tab list        カスタムタブ一覧');
-      print('  tab rm <名前>   カスタムタブを消す');
-      print('  pack            この拡張パックの情報');
-      print('  date / echo <文字> / clear / exit');
+    // help: 引数がなければ一覧、help <コマンド> ならその使い方だけ出す（本物のシェルと同じ書き方）。
+    // 複数付けると1行ずつ出す。エイリアスなら中身と、その先のコマンドの使い方も出す。
+    help: function (args) {
+      if (!args.length) {
+        print('使えるコマンド:');
+        HELP.forEach(function (h) { print(h.line); });
+        return;
+      }
+      var a = loadAliases();
+      args.forEach(function (raw) {
+        var name = raw.toLowerCase();
+        var line = helpLineFor(name);
+        if (line) { print(line); return; }
+        if (a[name]) {
+          print(name + ': エイリアス -> ' + a[name], 'ok');
+          var target = helpLineFor(a[name].split(/\s+/)[0].toLowerCase());
+          if (target) print(target);
+          return;
+        }
+        print('そのコマンドはない: ' + name + ' — help と打ってみて', 'dim');
+      });
     },
     version: function () { print('きなこのサイト ' + siteVersion() + ' / ターミナル拡張パック v1.0.0', 'ok'); },
     ver: function () { COMMANDS.version(); },

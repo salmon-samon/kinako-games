@@ -542,6 +542,25 @@ try {
   tin.value = 'alias glass echo'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
   tin.value = 'which glass'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
   check('terminal: which はエイリアスを組み込みより先に見る', outText().includes('glass: エイリアス -> echo'));
+  const helpListCount = outText().split('使えるコマンド').length - 1;
+  tin.value = 'help glass'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: help glass は glass の使い方だけ出す（一覧は出さない）', outText().includes('glass           グラスのしずく状況') && outText().split('使えるコマンド').length - 1 === helpListCount, outText());
+  tin.value = 'help open'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: help open は open の使い方を出す', outText().includes('open <ページ>'), outText());
+  tin.value = 'help ver'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: help ver は別名でも version の使い方を出す', outText().includes('version         サイトのバージョン'), outText());
+  tin.value = 'help echo'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: help echo は echo の使い方を出す', outText().includes('date / echo <文字> / clear / exit'), outText());
+  tin.value = 'help !!'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: help !! は !! の使い方を出す', outText().includes('!!              直前のコマンドをもう一度打つ'), outText());
+  tin.value = 'help glass drop'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: help は複数まとめて使い方を出せる', outText().includes('glass           グラスのしずく状況') && outText().includes('drop            グラスにしずくを1滴ためる'), outText());
+  tin.value = 'help oc'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: help oc はエイリアスの中身と open の使い方を出す', outText().includes('oc: エイリアス -> open chess') && outText().includes('open <ページ>'), outText());
+  tin.value = 'help hogehoge'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: help はないコマンドを案内', outText().includes('そのコマンドはない: hogehoge'), outText());
+  tin.value = 'help'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: help だけだと一覧がそのまま出る', outText().includes('使えるコマンド') && outText().includes('help [コマンド]'), outText());
 } catch (e) {
   check('terminal.js: スタブ動作確認', false, String(e && e.stack || e));
 }
