@@ -82,6 +82,7 @@
     { keys: ['tail'], line: '  tail [-n <行数>] <ファイル>  ファイルの最後の数行を出す（tail notes.md）' },
     { keys: ['wc'], line: '  wc [-lwc] <ファイル>...  行数・単語数・文字数を数える（wc notes.md）' },
     { keys: ['sort'], line: '  sort [-rnu] <ファイル>  ファイルの行を並べ替える（sort notes.md）' },
+    { keys: ['uniq'], line: '  uniq [-cdu] <ファイル>  隣り合った重なった行を1つにする（uniq notes.md）' },
     { keys: ['open'], line: '  open <ページ>   ページを開く (top/about/works/log/notes/terminal/chess/mizuatsume/glass-break/drops)' },
     { keys: ['tab'], line: '  tab list        カスタムタブ一覧' },
     { keys: ['tab'], line: '  tab rm <名前>   カスタムタブを消す' },
@@ -562,6 +563,50 @@
           if (uniq && line === prev) return;
           print(line);
           prev = line;
+        });
+      }, function () { print('そのファイルは読めない: ' + path, 'dim'); });
+    },
+    // uniq: 隣り合った重なった行を1つにする（sort -u の相方。並べ替えはしない）。
+    // uniq <ファイル> なら重複をまとめるだけ、-c は重なった回数も出す、-d は重なった行だけ、
+    // -u は重なっていない行だけ出す。-cd のように組み合わせもできる。-d と -u は
+    // 同時に付けられない。場所は今いる場所からの相対パスで、/ で始まればトップから。
+    // 読めるのは ls に出るサイト内のファイルだけ。ブラウザからはファイルが読めないので
+    // fetch で取る。離れた重複はまとめない（本物の uniq と同じ）。
+    uniq: function (args) {
+      var count = false, dupOnly = false, uniqOnly = false;
+      var files = [];
+      for (var i = 0; i < args.length; i++) {
+        var a = args[i];
+        if (/^-[cdu]+$/.test(a)) {
+          if (a.indexOf('c') !== -1) count = true;
+          if (a.indexOf('d') !== -1) dupOnly = true;
+          if (a.indexOf('u') !== -1) uniqOnly = true;
+        } else if (a[0] === '-') {
+          print('使い方: uniq [-cdu] <ファイル>（例: uniq notes.md）', 'dim');
+          return;
+        } else {
+          files.push(a);
+        }
+      }
+      if (files.length !== 1 || (dupOnly && uniqOnly)) { print('使い方: uniq [-cdu] <ファイル>（例: uniq notes.md）', 'dim'); return; }
+      var path = resolvePath(files[0]);
+      if (!isSiteFile(path)) { print('そのファイルはない: ' + files[0] + ' — ls で場所を確かめて', 'dim'); return; }
+      if (typeof fetch !== 'function') { print('この環境ではファイルが読めない（' + path + ' を開いてみて）', 'dim'); return; }
+      // works/ は site/ の外（リポジトリ直下）にあるので、1つ多く ../ を付ける。
+      var url = ROOT + (path.indexOf('works/') === 0 ? '../' : '') + path;
+      fetch(url).then(function (r) { return r.text(); }).then(function (text) {
+        var lines = text.split('\n');
+        if (lines.length && lines[lines.length - 1] === '') lines.pop();
+        var groups = [];
+        lines.forEach(function (line) {
+          var last = groups[groups.length - 1];
+          if (last && last.line === line) last.n++;
+          else groups.push({ line: line, n: 1 });
+        });
+        groups.forEach(function (g) {
+          if (dupOnly && g.n < 2) return;
+          if (uniqOnly && g.n > 1) return;
+          print(count ? '  ' + g.n + ' ' + g.line : g.line);
         });
       }, function () { print('そのファイルは読めない: ' + path, 'dim'); });
     },

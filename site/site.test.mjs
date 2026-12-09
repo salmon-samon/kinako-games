@@ -1027,6 +1027,75 @@ try {
   check('terminal: which sort は組み込みコマンド', outText().includes('sort: 組み込みコマンド'), outText());
   tin.value = 'help sort'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
   check('terminal: help sort は sort の使い方だけ出す', outText().includes('sort [-rnu]'), outText());
+  // uniq: 隣り合った重なった行を1つにする（sort -u の相方。並べ替えはしない）
+  // 期待値は実ファイルをテスト側でまとめ直す（uniq のまとめ方そのものは実装と別に書く）
+  function uniqGroups(lines) {
+    const groups = [];
+    lines.forEach(function (l) {
+      const last = groups[groups.length - 1];
+      if (last && last.line === l) last.n++;
+      else groups.push({ line: l, n: 1 });
+    });
+    return groups;
+  }
+  function uniqOut(lines, opts) {
+    return uniqGroups(lines).filter(function (g) {
+      if (opts.dupOnly && g.n < 2) return false;
+      if (opts.uniqOnly && g.n > 1) return false;
+      return true;
+    }).map(function (g) { return opts.count ? '  ' + g.n + ' ' + g.line : g.line; });
+  }
+  // site.test.mjs 自体に隣り合った重複が1組あるので、重複まとめの検証素材にする
+  const testMjsLines = readFileSync(resolve(siteDir, 'site.test.mjs'), 'utf8').split('\n');
+  if (testMjsLines.length && testMjsLines[testMjsLines.length - 1] === '') testMjsLines.pop();
+  tin.value = 'help'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: help に uniq がある', outText().includes('uniq [-cdu]'), outText());
+  before = tout.children.length;
+  tin.value = 'uniq notes.md'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: uniq notes.md は行を出して重複をまとめる', newOut(before).includes(uniqOut(notesLines, {}).join('\n')), newOut(before));
+  check('terminal: uniq は隣り合った重複を減らす', uniqGroups(testMjsLines).length < testMjsLines.length, `groups=${uniqGroups(testMjsLines).length} all=${testMjsLines.length}`);
+  before = tout.children.length;
+  tin.value = 'uniq site.test.mjs'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: uniq site.test.mjs は隣り合った重複を1つにする', newOut(before).includes(uniqOut(testMjsLines, {}).join('\n')), newOut(before));
+  before = tout.children.length;
+  tin.value = 'uniq -c notes.md'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: uniq -c notes.md は回数付きで出す', newOut(before).includes(uniqOut(notesLines, { count: true }).join('\n')), newOut(before));
+  before = tout.children.length;
+  tin.value = 'uniq -c site.test.mjs'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: uniq -c は重なった行の回数を2と出す', newOut(before).includes('  2   cels'), newOut(before));
+  before = tout.children.length;
+  tin.value = 'uniq -d site.test.mjs'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: uniq -d は重なった行だけ出す', newOut(before).includes(uniqOut(testMjsLines, { dupOnly: true }).join('\n')), newOut(before));
+  check('terminal: uniq -d は重なっていない行を出さない', !newOut(before).includes('サイト本体のテスト'), newOut(before));
+  before = tout.children.length;
+  tin.value = 'uniq -u notes.md'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: uniq -u notes.md は重なっていない行だけ出す', newOut(before).includes(uniqOut(notesLines, { uniqOnly: true }).join('\n')), newOut(before));
+  before = tout.children.length;
+  tin.value = 'uniq -cd site.test.mjs'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: uniq -cd は重なった行を回数付きで出す', newOut(before).includes(uniqOut(testMjsLines, { count: true, dupOnly: true }).join('\n')), newOut(before));
+  tin.value = 'cd works'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  before = tout.children.length;
+  tin.value = 'uniq chess.html'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: cd したあと uniq chess.html は移動先のファイルを出す', newOut(before).includes(uniqOut(chessLines, {}).join('\n')), newOut(before));
+  tin.value = 'cd'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  tin.value = 'uniq hogehoge'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: uniq hogehoge はないファイルの案内', outText().includes('そのファイルはない: hogehoge'), outText());
+  tin.value = 'uniq'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: uniq は引数なしだと使い方の案内', outText().includes('使い方: uniq'), outText());
+  tin.value = 'uniq -x notes.md'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: uniq -x だと使い方の案内', outText().includes('使い方: uniq'), outText());
+  tin.value = 'uniq notes.md version.js'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: uniq はファイルが2つだと使い方の案内', outText().includes('使い方: uniq'), outText());
+  tin.value = 'uniq -du notes.md'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: uniq -du は -d と -u の両方なので使い方の案内', outText().includes('使い方: uniq'), outText());
+  tsandbox.fetch = function () { return stubFetch('fail'); };
+  tin.value = 'uniq notes.md'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: uniq の fetch 失敗は案内', outText().includes('そのファイルは読めない: notes.md'), outText());
+  tsandbox.fetch = function (url) { return stubFetch('ok', url); };
+  tin.value = 'which uniq'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: which uniq は組み込みコマンド', outText().includes('uniq: 組み込みコマンド'), outText());
+  tin.value = 'help uniq'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: help uniq は uniq の使い方だけ出す', outText().includes('uniq [-cdu]'), outText());
 } catch (e) {
   check('terminal.js: スタブ動作確認', false, String(e && e.stack || e));
 }

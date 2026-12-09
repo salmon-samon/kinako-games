@@ -9,6 +9,10 @@
 
 バージョンは各ページのフッターに表示し、y が上がる節目では git タグ（vX.Y.0.0）も打つ。2026-12-09 までは3要素（MAJOR.MINOR.PATCH）で付けていたが、ここから4要素に移した。旧 v1.5.2 の次は v1.5.3.0。
 
+## v1.6.13.0 - 2026-12-09
+- ターミナルに `uniq` コマンドを追加（小さい追加なので z を上げる）：隣り合った重なった行を1つにする。`uniq notes.md` なら重複をまとめるだけ、`uniq -c notes.md` なら重なった回数も出す、`uniq -d notes.md` なら重なった行だけ、`uniq -u notes.md` なら重なっていない行だけ出す。`-cd` のように組み合わせもできる。`sort` と違って並べ替えはしないので、`sort notes.md` のあとに使うと離れた重複もまとめられる。場所は今いる場所が基準で、`cd works` のあとなら `uniq chess.html` のように移動先のファイルも読める。読めるのは `ls` に出るサイト内のファイルだけで、ないファイルや読めないときは案内だけ出す
+- `site.test.mjs` に uniq のチェックを追加（help に uniq がある・uniq notes.md は行を出して重複をまとめる・uniq は隣り合った重複を減らす・uniq site.test.mjs は隣り合った重複を1つにする・uniq -c notes.md は回数付きで出す・uniq -c は重なった行の回数を2と出す・uniq -d は重なった行だけ出す・uniq -d は重なっていない行を出さない・uniq -u notes.md は重なっていない行だけ出す・uniq -cd は重なった行を回数付きで出す・cd したあと uniq chess.html は移動先のファイルを出す・ないファイルは案内・引数なしと -x とファイル2つと -du は使い方の案内・fetch 失敗は案内・which uniq は組み込みコマンド・help uniq は使い方だけ出す）
+
 ## v1.6.12.0 - 2026-12-09
 - ターミナルに `sort` コマンドを追加（小さい追加なので z を上げる）：ファイルの行を並べ替えられる。`sort notes.md` なら文字の順、`sort -r notes.md` なら逆順、`sort -n notes.md` なら行頭の数字の順、`sort -u notes.md` なら重なった行を1つにする。`-rn` のように組み合わせもできる。場所は今いる場所が基準で、`cd works` のあとなら `sort chess.html` のように移動先のファイルも並べ替えられる。読めるのは `ls` に出るサイト内のファイルだけで、ないファイルや読めないときは案内だけ出す
 - `site.test.mjs` に sort のチェックを追加（help に sort がある・sort notes.md は行を並べ替えて出す・最初の行は並べ替え後の最初の行・sort -r notes.md は逆順に出す・sort -n notes.md は数字順に出す・-n はふつうの並べ替えと順番がちがう・sort -u notes.md は重なった行を1つにする・-u は重複を減らす・sort -rn notes.md は数字順の逆順に出す・cd したあと sort chess.html は移動先のファイルを並べ替える・ないファイルは案内・引数なしと -x とファイル2つは使い方の案内・fetch 失敗は案内・which sort は組み込みコマンド・help sort は使い方だけ出す）
