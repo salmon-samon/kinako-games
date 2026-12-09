@@ -53,6 +53,7 @@
       print('  !-<n>          n 個前に打ったコマンドをもう一度打つ');
       print('  !<文字>        その文字で始まる直近のコマンドをもう一度打つ');
       print('  !?<文字>?     その文字を含む直近のコマンドをもう一度打つ');
+      print('  ^<古い文字>^<新しい文字>^  直前のコマンドの文字を置き換えてもう一度打つ');
       print('  open <ページ>   ページを開く (top/about/works/log/notes/terminal/chess/mizuatsume/glass-break)');
       print('  tab list        カスタムタブ一覧');
       print('  tab rm <名前>   カスタムタブを消す');
@@ -185,6 +186,23 @@
     var cmd = parts[0].toLowerCase();
     var args = parts.slice(1);
     if (cmd === 'echo') { print(args.join(' ')); return; }
+    // ^old^new: 直前のコマンドの old を new に置き換えてもう一度打つ（本物のシェルと同じ書き方）。
+    // 末尾の ^ は省略できる。置き換えるのは最初の1か所だけ（本物のシェルと同じ）。
+    // 中身がまた ! で始まるときは展開しない（!n と同じく無限に回らないため）。
+    // 古い文字・新しい文字に空白が入ることもあるので、分割前の行そのものから読む。
+    if (line[0] === '^') {
+      var caret = line.split('^');
+      var old = caret[1] || '';
+      var nw = caret[2];
+      if (!old || nw === undefined) { print('使い方: ^<古い文字>^<新しい文字>^', 'dim'); return; }
+      var prevCmd = history[history.length - 2];
+      if (!prevCmd) { print('まだ前に打ったコマンドがない', 'dim'); return; }
+      if (prevCmd.indexOf(old) === -1) { print('その文字は直前のコマンドにない: ' + old, 'dim'); return; }
+      var replaced = prevCmd.replace(old, nw);
+      if (replaced[0] === '!') { print('^置換の中身がまた ! なので、もう一度展開しない: ' + replaced, 'dim'); return; }
+      run(replaced);
+      return;
+    }
     // !n: history の n 番目をもう一度打つ（本物のシェルと同じ書き方）。
     // 中身がまた !m のときは展開しない（自分自身を指す番号も含め、無限に回らないため）。
     if (cmd[0] === '!' && /^\d+$/.test(cmd.slice(1))) {

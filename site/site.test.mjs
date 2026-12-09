@@ -431,6 +431,25 @@ try {
   check('terminal: history -d で自分自身も消せる', outText().includes('消した: 30 history -d 30'), outText());
   tin.value = 'history'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
   check('terminal: 消した自分自身は history に出ない', !outText().includes('  30  history -d 30') && outText().includes('  29  history -d'), outText());
+  tin.value = 'help'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: help に ^置換 がある', outText().includes('^<古い文字>^<新しい文字>^'));
+  tin.value = 'version'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  tin.value = '^version^glass^'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: ^version^glass^ で直前の version が glass になって出る', outText().split('グラス: いま 30 / 30 滴').length - 1 === 6, outText());
+  tin.value = '^glass^version'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: ^glass^version（末尾の ^ なし）で直前の glass が version になって出る', outText().split('きなこのサイト v' + VERSION + ' / ターミナル拡張パック').length - 1 === 8, outText());
+  tin.value = '^zzz^version^'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: ^zzz^version^ は直前のコマンドにない案内', outText().includes('その文字は直前のコマンドにない'), outText());
+  tin.value = '^'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: ^ だけは使い方の案内', outText().includes('使い方: ^'), outText());
+  tin.value = '^version'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: ^version（2つ目の ^ なし）は使い方の案内', outText().includes('使い方: ^'), outText());
+  tin.value = '!ver'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  tin.value = '^version^!1^'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: ^置換の中身が ! なので展開しない', outText().includes('もう一度展開しない'), outText());
+  tin.value = 'history -c'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  tin.value = '^a^b^'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: 履歴が空のとき ^置換 は前に打ったコマンドがない案内', outText().includes('まだ前に打ったコマンドがない'), outText());
 } catch (e) {
   check('terminal.js: スタブ動作確認', false, String(e && e.stack || e));
 }
