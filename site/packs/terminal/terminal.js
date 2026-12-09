@@ -28,7 +28,7 @@
   }
   function siteVersion() {
     var f = document.querySelector('footer');
-    var m = f && f.textContent.match(/v[0-9]+\.[0-9]+\.[0-9]+/);
+    var m = f && f.textContent.match(/v[0-9]+\.[0-9]+\.[0-9]+(\.[0-9]+)?/);
     return m ? m[0] : 'v?';
   }
   function customTabs() {

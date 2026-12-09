@@ -3,7 +3,7 @@
 // build-site.mjs が全ページのタブバー／フッター／head に配る。
 // ページを増やすときも、まずここに1行足してから build する。
 
-export const VERSION = '1.5.2';
+export const VERSION = '1.5.3.0';
 
 export const SITE_NAME = 'きなこのサイト';
 

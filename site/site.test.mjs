@@ -33,6 +33,9 @@ function hasClass(tag, cls) {
   return c !== null && c.split(/\s+/).includes(cls);
 }
 
+// バージョンは常に4要素 x.y.z.α（CHANGELOG.md 冒頭のルール）
+check('VERSIONは4要素', /^\d+\.\d+\.\d+\.\d+$/.test(VERSION), `VERSION=${VERSION}`);
+
 // ===== 1〜6: ページごとのチェック =====
 for (const page of PAGES) {
   const path = resolve(siteDir, page.file);
