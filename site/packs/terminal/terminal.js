@@ -77,6 +77,7 @@
     { keys: ['pwd'], line: '  pwd           いまいる場所' },
     { keys: ['ls'], line: '  ls [場所]       サイトの中身を一覧する（場所を付けないと今いる場所）' },
     { keys: ['cat'], line: '  cat <ファイル>  ファイルの中身を出す（cat notes.md）' },
+    { keys: ['grep'], line: '  grep <文字> <ファイル>  ファイルの中からその文字を含む行を出す（grep しずく notes.md）' },
     { keys: ['open'], line: '  open <ページ>   ページを開く (top/about/works/log/notes/terminal/chess/mizuatsume/glass-break/drops)' },
     { keys: ['tab'], line: '  tab list        カスタムタブ一覧' },
     { keys: ['tab'], line: '  tab rm <名前>   カスタムタブを消す' },
@@ -361,6 +362,27 @@
       var url = ROOT + (path.indexOf('works/') === 0 ? '../' : '') + path;
       fetch(url).then(function (r) { return r.text(); }).then(function (text) {
         text.split('\n').forEach(function (line) { print(line); });
+      }, function () { print('そのファイルは読めない: ' + path, 'dim'); });
+    },
+    // grep: ファイルの中からその文字を含む行を出す（本物のシェルと同じ書き方）。
+    // 行番号付きで出して、最後に件数も出す。場所は今いる場所からの相対パスで、
+    // / で始まればトップから。読めるのは ls に出るサイト内のファイルだけ。
+    // ブラウザからはファイルが読めないので fetch で取る。読めない環境では案内だけ出す。
+    grep: function (args) {
+      if (args.length !== 2) { print('使い方: grep <文字> <ファイル>（例: grep しずく notes.md）', 'dim'); return; }
+      var path = resolvePath(args[1]);
+      if (!isSiteFile(path)) { print('そのファイルはない: ' + args[1] + ' — ls で場所を確かめて', 'dim'); return; }
+      if (typeof fetch !== 'function') { print('この環境ではファイルが読めない（' + path + ' を開いてみて）', 'dim'); return; }
+      // works/ は site/ の外（リポジトリ直下）にあるので、1つ多く ../ を付ける。
+      var url = ROOT + (path.indexOf('works/') === 0 ? '../' : '') + path;
+      var needle = args[0];
+      fetch(url).then(function (r) { return r.text(); }).then(function (text) {
+        var found = 0;
+        text.split('\n').forEach(function (line, i) {
+          if (line.indexOf(needle) !== -1) { print('  ' + (i + 1) + ': ' + line); found++; }
+        });
+        if (!found) print('その文字は見つからなかった: ' + needle + '（' + path + '）', 'dim');
+        else print('— ' + found + ' 件', 'dim');
       }, function () { print('そのファイルは読めない: ' + path, 'dim'); });
     },
     date: function () { print(new Date().toString()); },

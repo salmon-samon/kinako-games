@@ -794,6 +794,39 @@ try {
   check('terminal: which cat は組み込みコマンド', outText().includes('cat: 組み込みコマンド'), outText());
   tin.value = 'help cat'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
   check('terminal: help cat は cat の使い方だけ出す', outText().includes('cat <ファイル>'), outText());
+  // grep: ファイルの中からその文字を含む行を出す（cat の相方）
+  tin.value = 'help'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: help に grep がある', outText().includes('grep <文字>'), outText());
+  before = tout.children.length;
+  tin.value = 'grep しずく notes.md'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: grep しずく notes.md は行番号付きで出す', newOut(before).includes('  12: ') && newOut(before).includes('しずくあつめWeb版'), newOut(before));
+  check('terminal: grep は件数も出す', newOut(before).includes('— 1 件'), newOut(before));
+  before = tout.children.length;
+  tin.value = 'grep VERSION version.js'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: grep VERSION version.js は版数の行を出す', newOut(before).includes("VERSION = '" + VERSION + "'"), newOut(before));
+  tin.value = 'cd works'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  before = tout.children.length;
+  tin.value = 'grep チェス chess.html'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: cd したあと grep チェス chess.html は移動先のファイルから探す', newOut(before).includes('きなこのチェス'), newOut(before));
+  tin.value = 'cd'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  tin.value = 'grep ほげほげ notes.md'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: grep は見つからない文字だと案内', outText().includes('その文字は見つからなかった: ほげほげ'), outText());
+  tin.value = 'grep しずく hogehoge'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: grep hogehoge はないファイルの案内', outText().includes('そのファイルはない: hogehoge'), outText());
+  tin.value = 'grep しずく'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: grep は引数が1つだと使い方の案内', outText().includes('使い方: grep'), outText());
+  tin.value = 'grep'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: grep は引数なしだと使い方の案内', outText().includes('使い方: grep'), outText());
+  tin.value = 'grep a b c'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: grep は引数が3つだと使い方の案内', outText().includes('使い方: grep'), outText());
+  tsandbox.fetch = function () { return stubFetch('fail'); };
+  tin.value = 'grep しずく notes.md'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: grep の fetch 失敗は案内', outText().includes('そのファイルは読めない: notes.md'), outText());
+  tsandbox.fetch = function (url) { return stubFetch('ok', url); };
+  tin.value = 'which grep'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: which grep は組み込みコマンド', outText().includes('grep: 組み込みコマンド'), outText());
+  tin.value = 'help grep'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: help grep は grep の使い方だけ出す', outText().includes('grep <文字>'), outText());
 } catch (e) {
   check('terminal.js: スタブ動作確認', false, String(e && e.stack || e));
 }
