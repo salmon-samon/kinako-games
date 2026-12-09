@@ -632,6 +632,36 @@ try {
   check('terminal: help はないコマンドを案内', outText().includes('そのコマンドはない: hogehoge'), outText());
   tin.value = 'help'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
   check('terminal: help だけだと一覧がそのまま出る', outText().includes('使えるコマンド') && outText().includes('help [コマンド]'), outText());
+  const newOut = (n) => tout.children.slice(n).map(c => c.textContent).join('\n');
+  tin.value = 'help'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: help に cal がある', outText().includes('cal [年 月]'));
+  let before = tout.children.length;
+  tin.value = 'cal 2026 2'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: cal 2026 2 は2026年2月のカレンダーを出す', newOut(before).includes('2026年2月') && newOut(before).includes(' 日  月  火  水  木  金  土'), newOut(before));
+  check('terminal: cal 2026 2 は28日まで（うるう年でない）', newOut(before).includes(' 28 ') && !newOut(before).includes(' 29 '), newOut(before));
+  before = tout.children.length;
+  tin.value = 'cal 2024 2'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: cal 2024 2 はうるう年で29日まである', newOut(before).includes('2024年2月') && newOut(before).includes(' 29 '), newOut(before));
+  const nowD = new Date();
+  const todayCell = '[' + (nowD.getDate() < 10 ? ' ' + nowD.getDate() : nowD.getDate()) + ']';
+  before = tout.children.length;
+  tin.value = 'cal'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: cal は今月を出してきょうの日を [ ] で囲む', newOut(before).includes(nowD.getFullYear() + '年' + (nowD.getMonth() + 1) + '月') && newOut(before).includes(todayCell), newOut(before));
+  before = tout.children.length;
+  tin.value = 'cal 2'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: cal 2 は今年の2月を出す', newOut(before).includes(nowD.getFullYear() + '年2月'), newOut(before));
+  tin.value = 'cal 13'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: cal 13 は使い方の案内', outText().includes('使い方: cal'), outText());
+  tin.value = 'cal abc'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: cal abc は使い方の案内', outText().includes('使い方: cal'), outText());
+  tin.value = 'cal 2026 13'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: cal 2026 13 は使い方の案内', outText().includes('使い方: cal'), outText());
+  tin.value = 'cal 2026 2 3'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: cal 2026 2 3 は使い方の案内', outText().includes('使い方: cal'), outText());
+  tin.value = 'which cal'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: which cal は組み込みコマンド', outText().includes('cal: 組み込みコマンド'), outText());
+  tin.value = 'help cal'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: help cal は cal の使い方だけ出す', outText().includes('cal [年 月]'), outText());
 } catch (e) {
   check('terminal.js: スタブ動作確認', false, String(e && e.stack || e));
 }

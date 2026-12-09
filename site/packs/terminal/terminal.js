@@ -69,6 +69,7 @@
     { keys: ['alias'], line: '  alias [名前 コマンド...]  よく使うコマンドに短い名前を付ける（例: alias g glass）' },
     { keys: ['unalias'], line: '  unalias <名前>  エイリアスを消す' },
     { keys: ['which'], line: '  which <名前>...  名前がエイリアスか組み込みコマンドかを調べる（例: which g）' },
+    { keys: ['cal'], line: '  cal [年 月]    カレンダー（きょうの日は [ ] で囲む）' },
     { keys: ['open'], line: '  open <ページ>   ページを開く (top/about/works/log/notes/terminal/chess/mizuatsume/glass-break/drops)' },
     { keys: ['tab'], line: '  tab list        カスタムタブ一覧' },
     { keys: ['tab'], line: '  tab rm <名前>   カスタムタブを消す' },
@@ -80,6 +81,23 @@
       if (HELP[i].keys.indexOf(name) !== -1) return HELP[i].line;
     }
     return null;
+  }
+  // カレンダーの行を作る（cal コマンド用）。1マス4文字で、きょうの日だけ [ ] で囲む。
+  function calLines(year, month, today) {
+    var lines = [year + '年' + month + '月'];
+    lines.push(' 日  月  火  水  木  金  土  ');
+    var first = new Date(year, month - 1, 1).getDay();
+    var days = new Date(year, month, 0).getDate();
+    var row = '';
+    for (var i = 0; i < first; i++) row += '    ';
+    for (var d = 1; d <= days; d++) {
+      var isToday = today && today.getFullYear() === year && today.getMonth() + 1 === month && today.getDate() === d;
+      var s = d < 10 ? ' ' + d : '' + d;
+      row += isToday ? '[' + s + ']' : ' ' + s + ' ';
+      if ((first + d) % 7 === 0) { lines.push(row); row = ''; }
+    }
+    if (row) lines.push(row);
+    return lines;
   }
   var COMMANDS = {
     // help: 引数がなければ一覧、help <コマンド> ならその使い方だけ出す（本物のシェルと同じ書き方）。
@@ -234,6 +252,27 @@
       });
     },
     packs: function () { COMMANDS.pack(); },
+    // cal: カレンダーを出す（本物のシェルと同じ書き方）。cal / cal <月> / cal <年> <月>。
+    // きょうの日だけ [ ] で囲む（今月を表示したときだけ）。
+    cal: function (args) {
+      var now = new Date();
+      var y = now.getFullYear();
+      var m = now.getMonth() + 1;
+      if (args.length === 1) {
+        if (!/^\d+$/.test(args[0])) { print('使い方: cal / cal <月> / cal <年> <月>', 'dim'); return; }
+        m = parseInt(args[0], 10);
+        if (m < 1 || m > 12) { print('使い方: cal / cal <月> / cal <年> <月>', 'dim'); return; }
+      } else if (args.length === 2) {
+        if (!/^\d+$/.test(args[0]) || !/^\d+$/.test(args[1])) { print('使い方: cal / cal <月> / cal <年> <月>', 'dim'); return; }
+        y = parseInt(args[0], 10);
+        m = parseInt(args[1], 10);
+        if (m < 1 || m > 12 || y < 1 || y > 9999) { print('使い方: cal / cal <月> / cal <年> <月>', 'dim'); return; }
+      } else if (args.length > 2) {
+        print('使い方: cal / cal <月> / cal <年> <月>', 'dim');
+        return;
+      }
+      calLines(y, m, now).forEach(function (l) { print(l); });
+    },
     date: function () { print(new Date().toString()); },
     clear: function () { out.textContent = ''; },
     exit: function () { print('またね。トップに戻る。', 'dim'); setTimeout(function () { location.href = ROOT + 'index.html'; }, 600); },
