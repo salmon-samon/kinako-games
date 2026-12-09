@@ -78,6 +78,12 @@
       <div id="moves">まだ手はないよ。白からどうぞ。</div>
       <button id="copy-moves" type="button">棋譜をコピー</button>
       <button id="download-pgn" type="button">棋譜をPGNで保存</button>
+      <div class="controls">
+        <button id="review-prev" type="button">◀ 前の手</button>
+        <button id="review-next" type="button">次の手 ▶</button>
+        <button id="review-exit" type="button">対局に戻る</button>
+      </div>
+      <p>局面：<span id="review-pos">最新</span></p>
     </div>
     <div class="panel">
       <h2>通算成績</h2>
@@ -92,7 +98,7 @@
     </div>
   </div>
 </div>
-<p class="hint">駒をクリック（タップ）して選んで、光ったマスへ動かすよ。プロモーションはクイーンになるよ。<br>指すたびに音が鳴るよ。取る・チェック・決着で音が変わる。音のオン／オフは「音」ボタンで切り替えられるよ。<br>棋譜はコピーだけでなく、PGNファイル（.pgn）として保存もできるよ。<br>AIの強さは選んだものが保存されて、次に開いたときもそのままになるよ。<br>エンジンは rookie1.0-pro（検証済みの修正版）。キーボードでもマスを選べるよ。</p>
+<p class="hint">駒をクリック（タップ）して選んで、光ったマスへ動かすよ。プロモーションはクイーンになるよ。<br>指すたびに音が鳴るよ。取る・チェック・決着で音が変わる。音のオン／オフは「音」ボタンで切り替えられるよ。<br>棋譜はコピーだけでなく、PGNファイル（.pgn）として保存もできるよ。<br>AIの強さは選んだものが保存されて、次に開いたときもそのままになるよ。<br>振り返り：◀ ▶ で棋譜を1手ずつ戻って見られるよ。見ているあいだは指せないよ。<br>エンジンは rookie1.0-pro（検証済みの修正版）。キーボードでもマスを選べるよ。</p>
 <a href="../site/works.html">← ゲーム一覧へ</a>
 <script src="chess-engine.js"></script>
 <script src="chess.js"></script>

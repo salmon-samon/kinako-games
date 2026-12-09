@@ -521,6 +521,7 @@ if (existsSync(chessHtmlPath)) {
   check('chess: chess.html にPGN保存ボタンがある', chtml.includes('id="download-pgn"'));
   check('chess: chess.html に音の切り替えボタンがある', chtml.includes('id="sound-toggle"'));
   check('chess: chess.html に通算成績パネルがある', chtml.includes('id="record"') && chtml.includes('id="reset-record"'));
+  check('chess: chess.html に振り返りボタンがある', chtml.includes('id="review-prev"') && chtml.includes('id="review-next"') && chtml.includes('id="review-exit"') && chtml.includes('id="review-pos"'));
 }
 if (existsSync(chessJsPath)) {
   const cjs = readFileSync(chessJsPath, 'utf8');
@@ -593,7 +594,7 @@ try {
       setAttribute() {},
     };
   }
-  const cids = ['board', 'status', 'moves', 'cap-white', 'cap-black', 'material', 'water-white', 'water-black', 'level', 'undo', 'newgame', 'copy-moves', 'download-pgn', 'record', 'reset-record', 'sound-toggle'];
+  const cids = ['board', 'status', 'moves', 'cap-white', 'cap-black', 'material', 'water-white', 'water-black', 'level', 'undo', 'newgame', 'copy-moves', 'download-pgn', 'record', 'reset-record', 'sound-toggle', 'review-prev', 'review-next', 'review-exit', 'review-pos'];
   const cels = Object.fromEntries(cids.map(id => [id, chessEl(id)]));
   let clipboardText = null;
   let lastCreated = null;
@@ -636,6 +637,10 @@ try {
   check('chess: 手が無いうちはコピーする文字が無い', K.copyMoves() === '' && K.getMovesText() === '');
   check('chess: 手が無いうちはPGN保存が押せない', cels['download-pgn'].disabled === true, `disabled=${cels['download-pgn'].disabled}`);
   check('chess: 手が無いうちはPGNが空', K.getPgnText() === '' && K.downloadPgn() === '');
+  check('chess: 手が無いうちは振り返りの前が押せない', cels['review-prev'].disabled === true, `disabled=${cels['review-prev'].disabled}`);
+  check('chess: 手が無いうちは振り返りの次が押せない', cels['review-next'].disabled === true, `disabled=${cels['review-next'].disabled}`);
+  check('chess: 手が無いうちは対局に戻るが押せない', cels['review-exit'].disabled === true, `disabled=${cels['review-exit'].disabled}`);
+  check('chess: 最初は局面が最新', cels['review-pos'].textContent === '最新' && K.isReviewing() === false && K.getReviewIndex() === -1, `pos=${cels['review-pos'].textContent}`);
   check('chess: 最初は音がオン', K.getSoundOn() === true && cels['sound-toggle'].textContent === '音：オン' && K.getSoundLog().length === 0, `sound=${K.getSoundOn()} log=${K.getSoundLog().join(',')}`);
   check('chess: 最初はAIの強さがふつう', K.getLevelIndex() === 1 && cels.level.value === '1', `level=${K.getLevelIndex()} value=${cels.level.value}`);
   K.clickSquare(52); K.clickSquare(36); // e2-e4
@@ -650,6 +655,32 @@ try {
   const pgnOngoing = K.getPgnText();
   check('chess: PGNにはヘッダと棋譜が入る', pgnOngoing.includes('[Event "きなこのチェス"]') && pgnOngoing.includes('[Site "きなこのサイト"]') && pgnOngoing.includes('[Date "') && pgnOngoing.includes('[White "あなた"]') && pgnOngoing.includes('[Black "きなこのAI"]') && pgnOngoing.includes('1. e4 '), pgnOngoing);
   check('chess: 決着前のPGNのResultは *', pgnOngoing.includes('[Result "*"]') && pgnOngoing.trimEnd().endsWith('*'), pgnOngoing);
+  // 棋譜の振り返り（v1.4.0）：e4＋AIの応手の2手から、1手ずつ戻って・進んで・戻る
+  const fenAfter2 = K.getFEN();
+  const ePos = new csb.ChessEngine.Pos(); ePos.loadFEN(csb.ChessEngine.START_FEN);
+  const eMove = ePos.legalMoves().find(m => m.from === 52 && m.to === 36);
+  ePos.make(eMove);
+  const fenAfterE4 = ePos.toFEN();
+  cels['review-prev'].fire('click');
+  check('chess: 振り返りで1手戻ると e4 だけの局面になる', K.isReviewing() === true && K.getReviewIndex() === 1 && K.getFEN() === fenAfterE4, `index=${K.getReviewIndex()} fen=${K.getFEN()}`);
+  check('chess: 振り返り中はステータスが振り返りになる', K.getStatus().includes('振り返り') && K.getStatus().includes('1手目') && K.getStatus().includes('全2手'), K.getStatus());
+  check('chess: 振り返り中は局面表示が 1 / 2手', cels['review-pos'].textContent === '1 / 2手', cels['review-pos'].textContent);
+  check('chess: 振り返り中は待ったが押せない', cels.undo.disabled === true, `disabled=${cels.undo.disabled}`);
+  K.clickSquare(52); K.clickSquare(36); // 振り返り中は指せない（e4 をもう一度、のつもり）
+  check('chess: 振り返り中は指せない', K.getHistory().length === 2 && K.getFEN() === fenAfterE4, `history=${K.getHistory().join(' ')} fen=${K.getFEN()}`);
+  cels['review-prev'].fire('click');
+  check('chess: 振り返りで開始局面に戻る', K.getReviewIndex() === 0 && K.getFEN() === csb.ChessEngine.START_FEN, `index=${K.getReviewIndex()} fen=${K.getFEN()}`);
+  check('chess: 開始局面では前が押せない', cels['review-prev'].disabled === true, `disabled=${cels['review-prev'].disabled}`);
+  check('chess: 開始局面では次が押せる', cels['review-next'].disabled === false, `disabled=${cels['review-next'].disabled}`);
+  cels['review-next'].fire('click');
+  check('chess: 振り返りで次に進むと e4 の局面に戻る', K.getReviewIndex() === 1 && K.getFEN() === fenAfterE4, `index=${K.getReviewIndex()} fen=${K.getFEN()}`);
+  cels['review-next'].fire('click');
+  check('chess: 振り返りで最新まで進むと対局に復帰する', K.isReviewing() === false && K.getReviewIndex() === -1 && K.getFEN() === fenAfter2, `reviewing=${K.isReviewing()} fen=${K.getFEN()}`);
+  check('chess: 復帰すると局面表示が最新に戻る', cels['review-pos'].textContent === '最新', cels['review-pos'].textContent);
+  check('chess: 復帰すると待ったがまた押せる', cels.undo.disabled === false, `disabled=${cels.undo.disabled}`);
+  cels['review-prev'].fire('click'); // もう一度振り返りに入る
+  cels['review-exit'].fire('click');
+  check('chess: 対局に戻るで最新に復帰する', K.isReviewing() === false && K.getFEN() === fenAfter2, `reviewing=${K.isReviewing()} fen=${K.getFEN()}`);
   K.loadFEN('rnbqkbnr/ppp1pppp/8/3p4/4P3/8/PPPP1PPP/RNBQKBNR w KQkq d6 0 2');
   const logBeforeExd5 = K.getSoundLog().length;
   K.clickSquare(36); K.clickSquare(27); // exd5（AIの応手は乱数で変わるので、表示は取った駒と照合する）
@@ -660,6 +691,14 @@ try {
   const mexpected = mdiff === 0 ? '互角' : (mdiff > 0 ? '白 +' + mdiff : '黒 +' + (-mdiff));
   check('chess: exd5 のあと駒の価値の表示が取った駒と一致する', cels.material.textContent === mexpected, `material=${cels.material.textContent} expected=${mexpected}`);
   check('chess: exd5 で「取る」音が鳴る', K.getSoundLog()[logBeforeExd5] === 'capture', `log=${K.getSoundLog().join(',')}`);
+  // 振り返りでは取った駒と水位も見ている手数に合わせて戻る（exd5＋AIの応手の2手）
+  cels['review-prev'].fire('click'); // AIの応手を戻す（exd5 は残る）
+  check('chess: 振り返りで exd5 だけの局面では取った駒の価値が1のまま', K.capturedValue(1) === 1 && cels['water-white'].style.height === '3%', `value=${K.capturedValue(1)} height=${cels['water-white'].style.height}`);
+  cels['review-prev'].fire('click'); // 開始局面まで戻す
+  check('chess: 振り返りで開始局面まで戻ると取った駒が消える', K.capturedValue(1) === 0 && cels['water-white'].style.height === '0%' && cels['cap-white'].textContent === '—', `value=${K.capturedValue(1)} height=${cels['water-white'].style.height}`);
+  cels['review-next'].fire('click');
+  cels['review-next'].fire('click');
+  check('chess: 振り返りから最新に戻ると取った駒が戻る', K.isReviewing() === false && K.capturedValue(1) === 1 && cels['water-white'].style.height === '3%', `value=${K.capturedValue(1)}`);
   K.loadFEN('r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 0 1');
   K.clickSquare(31); K.clickSquare(13); // Qxf7#
   check('chess: Qxf7# でチェックメイト', K.isOver() === true && K.getStatus().includes('チェックメイト'), K.getStatus());

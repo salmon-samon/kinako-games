@@ -35,6 +35,10 @@
   var newBtn = $('newgame');
   var copyBtn = $('copy-moves');
   var pgnBtn = $('download-pgn');
+  var reviewPrevBtn = $('review-prev');
+  var reviewNextBtn = $('review-next');
+  var reviewExitBtn = $('review-exit');
+  var reviewPosEl = $('review-pos');
   var recordEl = $('record');
   var resetRecordBtn = $('reset-record');
   var soundBtn = $('sound-toggle');
@@ -150,6 +154,9 @@
 
   var pos = new E.Pos();
   var history = []; // {m, san}
+  // 振り返り：null なら対局中（最新局面）、数値ならその手数まで戻って見ている途中。
+  // 振り返り中は指せない・待ったもできない。盤面は unmake/make で戻す・進める。
+  var reviewIndex = null;
   var selected = -1;
   var legalHere = []; // 今の局面の合法手
   var thinking = false;
@@ -174,10 +181,11 @@
     return LEVELS[Math.max(0, Math.min(LEVELS.length - 1, i))];
   }
 
-  // 取った駒の一覧とグラスの水位を更新する
+  // 取った駒の一覧とグラスの水位を更新する（振り返り中は見ている手数までだけ数える）
   function capturedBy(color) { // color: 1=白が取った黒駒, -1=黒が取った白駒
     var list = [];
-    for (var i = 0; i < history.length; i++) {
+    var n = reviewIndex === null ? history.length : reviewIndex;
+    for (var i = 0; i < n; i++) {
       var m = history[i].m;
       if (!m.cap) continue;
       var moverWhite = m.piece > 0;
@@ -388,16 +396,36 @@
     renderRecord();
   }
 
+  // 振り返り中のステータス文言（「振り返り：3手目（全12手）」／開始局面なら「振り返り：開始局面」）
+  function reviewStatus() {
+    var where = reviewIndex === 0 ? '開始局面' : reviewIndex + '手目';
+    return '振り返り：' + where + '（全' + history.length + '手）';
+  }
+
   function refresh() {
     legalHere = pos.legalMoves();
     renderBoard();
     renderCaptured();
     renderMoves();
     // ボタンの有効・無効は決着時も更新する（決着で早期 return する前に決める）
-    undoBtn.disabled = history.length === 0 || thinking;
+    var reviewing = reviewIndex !== null;
+    undoBtn.disabled = history.length === 0 || thinking || reviewing;
     copyBtn.disabled = history.length === 0;
     pgnBtn.disabled = history.length === 0;
-    if (over) return;
+    if (reviewPrevBtn) reviewPrevBtn.disabled = history.length === 0 || thinking || (reviewing && reviewIndex === 0);
+    if (reviewNextBtn) reviewNextBtn.disabled = history.length === 0 || thinking || !reviewing;
+    if (reviewExitBtn) reviewExitBtn.disabled = !reviewing;
+    if (reviewPosEl) reviewPosEl.textContent = reviewing ? reviewIndex + ' / ' + history.length + '手' : '最新';
+    if (reviewing) {
+      // 振り返り中は決着の判定も成績の記録もしない（途中の局面がメイトでも対局は続く）
+      statusEl.textContent = reviewStatus();
+      return;
+    }
+    if (over) {
+      // 振り返りから戻ったとき、ステータスが振り返りの文言のまま残らないように直す
+      statusEl.textContent = endMessage();
+      return;
+    }
     var end = endMessage();
     if (end) {
       over = true;
@@ -525,7 +553,7 @@
   }
 
   function clickSquare(sq) {
-    if (over || thinking || pos.turn !== 1) return;
+    if (over || thinking || pos.turn !== 1 || reviewIndex !== null) return;
     var p = pos.b[sq];
     if (selected >= 0) {
       var ms = legalFrom(selected).filter(function (m) { return m.to === sq; });
@@ -548,7 +576,7 @@
   }
 
   function undo() {
-    if (thinking || history.length === 0) return;
+    if (thinking || history.length === 0 || reviewIndex !== null) return;
     var n = 0;
     while (history.length && n < 2) {
       var h = history.pop();
@@ -564,10 +592,50 @@
     refresh();
   }
 
+  // ---- 棋譜の振り返り（v1.4.0） ----
+  // 「◀ 前の手」で1手戻る。初めて押したときは最新局面から振り返りに入る。
+  function reviewPrev() {
+    if (thinking || history.length === 0) return;
+    if (reviewIndex === null) reviewIndex = history.length;
+    if (reviewIndex === 0) return;
+    reviewIndex--;
+    pos.unmake(history[reviewIndex].m);
+    lastMove = reviewIndex > 0 ? history[reviewIndex - 1].m : null;
+    selected = -1;
+    syncWorker();
+    refresh();
+  }
+  // 「次の手 ▶」で1手進む。最新まで進んだら振り返りを抜けて対局に戻る。
+  function reviewNext() {
+    if (thinking || reviewIndex === null) return;
+    if (reviewIndex >= history.length) { reviewIndex = null; refresh(); return; }
+    pos.make(history[reviewIndex].m);
+    lastMove = history[reviewIndex].m;
+    reviewIndex++;
+    selected = -1;
+    syncWorker();
+    if (reviewIndex >= history.length) reviewIndex = null;
+    refresh();
+  }
+  // 「対局に戻る」で最新局面まで一気に戻る。
+  function exitReview() {
+    if (reviewIndex === null) return;
+    while (reviewIndex < history.length) {
+      pos.make(history[reviewIndex].m);
+      reviewIndex++;
+    }
+    lastMove = history.length ? history[history.length - 1].m : null;
+    reviewIndex = null;
+    selected = -1;
+    syncWorker();
+    refresh();
+  }
+
   function newGame() {
     pos = new E.Pos();
     pos.loadFEN(E.START_FEN);
     history = [];
+    reviewIndex = null;
     selected = -1;
     thinking = false;
     over = false;
@@ -603,6 +671,9 @@
   newBtn.addEventListener('click', newGame);
   copyBtn.addEventListener('click', copyMoves);
   pgnBtn.addEventListener('click', downloadPgn);
+  if (reviewPrevBtn) reviewPrevBtn.addEventListener('click', reviewPrev);
+  if (reviewNextBtn) reviewNextBtn.addEventListener('click', reviewNext);
+  if (reviewExitBtn) reviewExitBtn.addEventListener('click', exitReview);
   if (resetRecordBtn) resetRecordBtn.addEventListener('click', resetRecord);
   if (soundBtn) soundBtn.addEventListener('click', toggleSound);
   if (levelEl) levelEl.addEventListener('change', function () { saveLevelIndex(LEVELS.indexOf(currentLevel())); if (!thinking) refresh(); });
@@ -626,6 +697,7 @@
       pos = new E.Pos();
       pos.loadFEN(fen);
       history = [];
+      reviewIndex = null;
       selected = -1;
       thinking = false;
       over = false;
@@ -644,6 +716,11 @@
     getSoundOn: function () { return soundOn; },
     toggleSound: toggleSound,
     getLevelIndex: function () { return LEVELS.indexOf(currentLevel()); },
-    getSoundLog: function () { return soundLog.slice(); }
+    getSoundLog: function () { return soundLog.slice(); },
+    isReviewing: function () { return reviewIndex !== null; },
+    getReviewIndex: function () { return reviewIndex === null ? -1 : reviewIndex; },
+    reviewPrev: reviewPrev,
+    reviewNext: reviewNext,
+    exitReview: exitReview
   };
 })();
