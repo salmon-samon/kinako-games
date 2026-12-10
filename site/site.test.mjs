@@ -1125,6 +1125,57 @@ try {
   check('terminal: which tac は組み込みコマンド', outText().includes('tac: 組み込みコマンド'), outText());
   tin.value = 'help tac'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
   check('terminal: help tac は tac の使い方だけ出す', outText().includes('tac <ファイル>'), outText());
+  // nl: ファイルの各行に行番号を付けて出す（空行には既定で番号を付けない）
+  // 期待値は実ファイルをテスト側で番号付きに直す（nl の番号付けそのものは実装と別に書く）
+  function nlOut(lines, all) {
+    let n = 0;
+    return lines.map(function (l) {
+      if (l === '' && !all) return '';
+      n++;
+      return ('     ' + n).slice(-6) + '\t' + l;
+    });
+  }
+  tin.value = 'help'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: help に nl がある', outText().includes('nl [-b a]'), outText());
+  before = tout.children.length;
+  tin.value = 'nl notes.md'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: nl notes.md は行番号付きで出す', newOut(before).includes(nlOut(notesLines, false).join('\n')), newOut(before));
+  check('terminal: nl notes.md の最初は 1 番付きの最初の行', newOut(before).split('\n')[1] === '     1\t' + notesLines[0], newOut(before));
+  check('terminal: nl は空行に番号を付けない', newOut(before).split('\n').indexOf('') !== -1, newOut(before));
+  before = tout.children.length;
+  tin.value = 'nl -b a notes.md'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: nl -b a notes.md は空行にも番号を付ける', newOut(before).includes(nlOut(notesLines, true).join('\n')), newOut(before));
+  check('terminal: nl -b a は空行を出さない', newOut(before).split('\n').indexOf('') === -1, newOut(before));
+  const firstBlank = notesLines.indexOf('');
+  check('terminal: nl -b a は最初の空行にも番号を付ける', newOut(before).split('\n')[firstBlank + 1] === ('     ' + (firstBlank + 1)).slice(-6) + '\t', newOut(before));
+  before = tout.children.length;
+  tin.value = 'nl -ba notes.md'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: nl -ba notes.md はくっつけた -b a と同じ', newOut(before).includes(nlOut(notesLines, true).join('\n')), newOut(before));
+  tin.value = 'cd works'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  before = tout.children.length;
+  tin.value = 'nl chess.html'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: cd したあと nl chess.html は移動先のファイルを出す', newOut(before).includes(nlOut(chessLines, false).join('\n')), newOut(before));
+  tin.value = 'cd'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  tin.value = 'nl hogehoge'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: nl hogehoge はないファイルの案内', outText().includes('そのファイルはない: hogehoge'), outText());
+  tin.value = 'nl'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: nl は引数なしだと使い方の案内', outText().includes('使い方: nl'), outText());
+  tin.value = 'nl notes.md version.js'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: nl はファイルが2つだと使い方の案内', outText().includes('使い方: nl'), outText());
+  tin.value = 'nl -x notes.md'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: nl -x だと使い方の案内', outText().includes('使い方: nl'), outText());
+  tin.value = 'nl -b notes.md'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: nl -b だけだと使い方の案内', outText().includes('使い方: nl'), outText());
+  tin.value = 'nl -b x notes.md'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: nl -b x だと使い方の案内', outText().includes('使い方: nl'), outText());
+  tsandbox.fetch = function () { return stubFetch('fail'); };
+  tin.value = 'nl notes.md'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: nl の fetch 失敗は案内', outText().includes('そのファイルは読めない: notes.md'), outText());
+  tsandbox.fetch = function (url) { return stubFetch('ok', url); };
+  tin.value = 'which nl'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: which nl は組み込みコマンド', outText().includes('nl: 組み込みコマンド'), outText());
+  tin.value = 'help nl'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: help nl は nl の使い方だけ出す', outText().includes('nl [-b a]'), outText());
 } catch (e) {
   check('terminal.js: スタブ動作確認', false, String(e && e.stack || e));
 }
