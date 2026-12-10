@@ -85,6 +85,7 @@
     { keys: ['uniq'], line: '  uniq [-cdu] <ファイル>  隣り合った重なった行を1つにする（uniq notes.md）' },
     { keys: ['tac'], line: '  tac <ファイル>  ファイルの行を逆さまに出す（tac notes.md）' },
     { keys: ['nl'], line: '  nl [-b a] <ファイル>  ファイルの各行に行番号を付けて出す（nl notes.md）' },
+    { keys: ['rev'], line: '  rev <ファイル>  ファイルの各行の文字を逆さまに出す（rev notes.md）' },
     { keys: ['open'], line: '  open <ページ>   ページを開く (top/about/works/log/notes/terminal/chess/mizuatsume/glass-break/drops)' },
     { keys: ['tab'], line: '  tab list        カスタムタブ一覧' },
     { keys: ['tab'], line: '  tab rm <名前>   カスタムタブを消す' },
@@ -670,6 +671,24 @@
           n++;
           print(('     ' + n).slice(-6) + '\t' + line);
         });
+      }, function () { print('そのファイルは読めない: ' + path, 'dim'); });
+    },
+    // rev: ファイルの各行の文字を逆さまに出す（本物のシェルと同じ書き方）。
+    // tac が行の並びを逆さまにするのに対して、rev は1行の中の文字を逆さまにする。
+    // 文字はコードポイント単位でひっくり返す（絵文字みたいな2文字分の文字も壊れない）。
+    // 場所は今いる場所からの相対パスで、/ で始まればトップから。読めるのは ls に
+    // 出るサイト内のファイルだけ。ブラウザからはファイルが読めないので fetch で取る。
+    rev: function (args) {
+      if (args.length !== 1) { print('使い方: rev <ファイル>（例: rev notes.md）', 'dim'); return; }
+      var path = resolvePath(args[0]);
+      if (!isSiteFile(path)) { print('そのファイルはない: ' + args[0] + ' — ls で場所を確かめて', 'dim'); return; }
+      if (typeof fetch !== 'function') { print('この環境ではファイルが読めない（' + path + ' を開いてみて）', 'dim'); return; }
+      // works/ は site/ の外（リポジトリ直下）にあるので、1つ多く ../ を付ける。
+      var url = ROOT + (path.indexOf('works/') === 0 ? '../' : '') + path;
+      fetch(url).then(function (r) { return r.text(); }).then(function (text) {
+        var lines = text.split('\n');
+        if (lines.length && lines[lines.length - 1] === '') lines.pop();
+        lines.forEach(function (line) { print(Array.from(line).reverse().join('')); });
       }, function () { print('そのファイルは読めない: ' + path, 'dim'); });
     },
     clear: function () { out.textContent = ''; },

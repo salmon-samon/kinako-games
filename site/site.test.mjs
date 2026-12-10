@@ -1176,6 +1176,35 @@ try {
   check('terminal: which nl は組み込みコマンド', outText().includes('nl: 組み込みコマンド'), outText());
   tin.value = 'help nl'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
   check('terminal: help nl は nl の使い方だけ出す', outText().includes('nl [-b a]'), outText());
+  // rev: ファイルの各行の文字を逆さまに出す（tac は行の並び、rev は1行の中の文字）
+  // 期待値は実ファイルをテスト側で逆さまに直す（rev の逆さまそのものは実装と別に書く）
+  function revOut(lines) { return lines.map(function (l) { return [...l].reverse().join(''); }); }
+  tin.value = 'help'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: help に rev がある', outText().includes('rev <ファイル>'), outText());
+  before = tout.children.length;
+  tin.value = 'rev notes.md'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: rev notes.md は各行の文字を逆さまに出す', newOut(before).includes(revOut(notesLines).join('\n')), newOut(before));
+  check('terminal: rev notes.md の最初は最初の行を逆さまにしたもの', newOut(before).split('\n')[1] === [...notesLines[0]].reverse().join(''), newOut(before));
+  check('terminal: rev は行の並びは変えない', newOut(before).split('\n').pop() === [...notesLines[notesLines.length - 1]].reverse().join(''), newOut(before));
+  tin.value = 'cd works'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  before = tout.children.length;
+  tin.value = 'rev chess.html'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: cd したあと rev chess.html は移動先のファイルを出す', newOut(before).includes(revOut(chessLines).join('\n')), newOut(before));
+  tin.value = 'cd'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  tin.value = 'rev hogehoge'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: rev hogehoge はないファイルの案内', outText().includes('そのファイルはない: hogehoge'), outText());
+  tin.value = 'rev'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: rev は引数なしだと使い方の案内', outText().includes('使い方: rev'), outText());
+  tin.value = 'rev notes.md version.js'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: rev はファイルが2つだと使い方の案内', outText().includes('使い方: rev'), outText());
+  tsandbox.fetch = function () { return stubFetch('fail'); };
+  tin.value = 'rev notes.md'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: rev の fetch 失敗は案内', outText().includes('そのファイルは読めない: notes.md'), outText());
+  tsandbox.fetch = function (url) { return stubFetch('ok', url); };
+  tin.value = 'which rev'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: which rev は組み込みコマンド', outText().includes('rev: 組み込みコマンド'), outText());
+  tin.value = 'help rev'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: help rev は rev の使い方だけ出す', outText().includes('rev <ファイル>'), outText());
 } catch (e) {
   check('terminal.js: スタブ動作確認', false, String(e && e.stack || e));
 }
