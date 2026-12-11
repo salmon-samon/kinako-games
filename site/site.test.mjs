@@ -1205,6 +1205,72 @@ try {
   check('terminal: which rev は組み込みコマンド', outText().includes('rev: 組み込みコマンド'), outText());
   tin.value = 'help rev'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
   check('terminal: help rev は rev の使い方だけ出す', outText().includes('rev <ファイル>'), outText());
+  // cut: 各行の一部だけ切り出す（-c は文字の位置、-f は区切り文字での欄）
+  // 期待値は実ファイルをテスト側で切り出す（cut の切り出しそのものは実装と別に書く）
+  function cutChars(lines, keep) { return lines.map(function (l) { return [...l].filter(function (_, j) { return keep(j + 1); }).join(''); }); }
+  tin.value = 'help'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: help に cut がある', outText().includes('cut -c'), outText());
+  before = tout.children.length;
+  tin.value = 'cut -c 1-3 notes.md'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: cut -c 1-3 notes.md は各行の1〜3文字目を出す', newOut(before).includes(cutChars(notesLines, function (n) { return n <= 3; }).join('\n')), newOut(before));
+  check('terminal: cut -c 1-3 の最初は最初の行の1〜3文字目', newOut(before).split('\n')[1] === [...notesLines[0]].slice(0, 3).join(''), newOut(before));
+  before = tout.children.length;
+  tin.value = 'cut -c 2,4- notes.md'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: cut -c 2,4- は2文字目と4文字目以降を出す', newOut(before).includes(cutChars(notesLines, function (n) { return n === 2 || n >= 4; }).join('\n')), newOut(before));
+  before = tout.children.length;
+  tin.value = 'cut -c -2 notes.md'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: cut -c -2 は先頭から2文字目までを出す', newOut(before).includes(cutChars(notesLines, function (n) { return n <= 2; }).join('\n')), newOut(before));
+  before = tout.children.length;
+  tin.value = 'cut -c1-3 notes.md'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: cut -c1-3 はくっつけた -c 1-3 と同じ', newOut(before).includes(cutChars(notesLines, function (n) { return n <= 3; }).join('\n')), newOut(before));
+  // -f: version.js の VERSION の行を ' で区切ると2つ目の欄が版数そのもの。
+  // 区切り文字がない行はそのまま出る（本物の cut と同じ）
+  const versionLines = readFileSync(resolve(siteDir, 'version.js'), 'utf8').split('\n');
+  if (versionLines.length && versionLines[versionLines.length - 1] === '') versionLines.pop();
+  function cutFields(lines, delim, keep) {
+    return lines.map(function (l) {
+      if (!l.includes(delim)) return l;
+      return l.split(delim).filter(function (_, j) { return keep(j + 1); }).join(delim);
+    });
+  }
+  before = tout.children.length;
+  tin.value = "cut -f 2 -d ' version.js"; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: cut -f 2 -d \' version.js は2つ目の欄を出す', newOut(before).includes(cutFields(versionLines, "'", function (n) { return n === 2; }).join('\n')), newOut(before));
+  check('terminal: cut -f 2 の中身に版数そのものが出る', newOut(before).split('\n').includes(VERSION), newOut(before));
+  before = tout.children.length;
+  tin.value = "cut -f2 -d' version.js"; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: cut -f2 -d\' はくっつけた書き方と同じ', newOut(before).includes(cutFields(versionLines, "'", function (n) { return n === 2; }).join('\n')), newOut(before));
+  tin.value = 'cd works'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  before = tout.children.length;
+  tin.value = 'cut -c 1-5 chess.html'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: cd したあと cut -c 1-5 chess.html は移動先のファイルを出す', newOut(before).includes(cutChars(chessLines, function (n) { return n <= 5; }).join('\n')), newOut(before));
+  tin.value = 'cd'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  tin.value = 'cut -c 1-3 hogehoge'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: cut hogehoge はないファイルの案内', outText().includes('そのファイルはない: hogehoge'), outText());
+  tin.value = 'cut notes.md'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: cut は -c も -f もないと使い方の案内', outText().includes('使い方: cut'), outText());
+  tin.value = 'cut -c 1-3 -f 1 notes.md'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: cut は -c と -f の両方だと使い方の案内', outText().includes('使い方: cut'), outText());
+  tin.value = 'cut -c 0 notes.md'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: cut -c 0 は使い方の案内', outText().includes('使い方: cut'), outText());
+  tin.value = 'cut -c 3-1 notes.md'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: cut -c 3-1 は逆向きで使い方の案内', outText().includes('使い方: cut'), outText());
+  tin.value = 'cut -c abc notes.md'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: cut -c abc は使い方の案内', outText().includes('使い方: cut'), outText());
+  tin.value = 'cut -c 1-3 -d : notes.md'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: cut -c に -d は付けられず使い方の案内', outText().includes('使い方: cut'), outText());
+  tin.value = 'cut -f 1 -d :: notes.md'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: cut -d が2文字だと使い方の案内', outText().includes('使い方: cut'), outText());
+  tin.value = 'cut -c 1-3 notes.md version.js'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: cut はファイルが2つだと使い方の案内', outText().includes('使い方: cut'), outText());
+  tsandbox.fetch = function () { return stubFetch('fail'); };
+  tin.value = 'cut -c 1-3 notes.md'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: cut の fetch 失敗は案内', outText().includes('そのファイルは読めない: notes.md'), outText());
+  tsandbox.fetch = function (url) { return stubFetch('ok', url); };
+  tin.value = 'which cut'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: which cut は組み込みコマンド', outText().includes('cut: 組み込みコマンド'), outText());
+  tin.value = 'help cut'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: help cut は cut の使い方だけ出す', outText().includes('cut -c'), outText());
 } catch (e) {
   check('terminal.js: スタブ動作確認', false, String(e && e.stack || e));
 }

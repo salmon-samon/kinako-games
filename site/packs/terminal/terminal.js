@@ -86,6 +86,7 @@
     { keys: ['tac'], line: '  tac <ファイル>  ファイルの行を逆さまに出す（tac notes.md）' },
     { keys: ['nl'], line: '  nl [-b a] <ファイル>  ファイルの各行に行番号を付けて出す（nl notes.md）' },
     { keys: ['rev'], line: '  rev <ファイル>  ファイルの各行の文字を逆さまに出す（rev notes.md）' },
+    { keys: ['cut'], line: '  cut -c <位置> / -f <欄> [-d <区切り>] <ファイル>  各行の一部だけ切り出して出す（cut -c 1-3 notes.md）' },
     { keys: ['open'], line: '  open <ページ>   ページを開く (top/about/works/log/notes/terminal/chess/mizuatsume/glass-break/drops)' },
     { keys: ['tab'], line: '  tab list        カスタムタブ一覧' },
     { keys: ['tab'], line: '  tab rm <名前>   カスタムタブを消す' },
@@ -689,6 +690,79 @@
         var lines = text.split('\n');
         if (lines.length && lines[lines.length - 1] === '') lines.pop();
         lines.forEach(function (line) { print(Array.from(line).reverse().join('')); });
+      }, function () { print('そのファイルは読めない: ' + path, 'dim'); });
+    },
+    // cut: ファイルの各行の一部だけ切り出して出す（本物のシェルと同じ書き方）。
+    // cut -c 1-3 <ファイル> なら各行の1〜3文字目、cut -c 2,4- なら2文字目と4文字目以降、
+    // cut -c -3 なら先頭から3文字目まで。文字はコードポイント単位で数える。
+    // cut -f 2 -d : <ファイル> なら : で区切った2つ目の欄（-d を付けないとタブ区切り）。
+    // 区切り文字がない行は、そのまま出す（本物の cut と同じ）。-c1-3 / -f2 / -d: の
+    // ようにくっつけた書き方もできる。場所は今いる場所からの相対パスで、/ で始まれば
+    // トップから。読めるのは ls に出るサイト内のファイルだけ。
+    cut: function (args) {
+      var usage = '使い方: cut -c <位置> / -f <欄> [-d <区切り>] <ファイル>（例: cut -c 1-3 notes.md）';
+      var mode = null, list = null, delim = '\t', delimGiven = false, files = [];
+      for (var i = 0; i < args.length; i++) {
+        var a = args[i];
+        var opt = a.slice(0, 2), rest = a.slice(2);
+        if (opt === '-c' || opt === '-f' || opt === '-d') {
+          var v = rest;
+          if (!v) {
+            if (i + 1 >= args.length) { print(usage, 'dim'); return; }
+            v = args[++i];
+          }
+          if (opt === '-d') { delim = v; delimGiven = true; }
+          else {
+            if (mode && mode !== opt[1]) { print(usage, 'dim'); return; }
+            mode = opt[1]; list = v;
+          }
+        } else if (a[0] === '-') {
+          print(usage, 'dim'); return;
+        } else {
+          files.push(a);
+        }
+      }
+      if (!mode || files.length !== 1) { print(usage, 'dim'); return; }
+      if (mode === 'c' && delimGiven) { print(usage, 'dim'); return; }
+      if (Array.from(delim).length !== 1) { print(usage, 'dim'); return; }
+      // 位置の指定（1 / 1-3 / 3- / -3 を , でつなぐ）を範囲の列に直す。0 や逆向きは使い方の案内。
+      var ranges = [];
+      var bad = false;
+      list.split(',').forEach(function (part) {
+        var m = part.match(/^(\d*)-(\d*)$/);
+        if (m && (m[1] || m[2])) {
+          var lo = m[1] ? parseInt(m[1], 10) : 1;
+          var hi = m[2] ? parseInt(m[2], 10) : Infinity;
+          if (lo < 1 || hi < lo) bad = true;
+          else ranges.push([lo, hi]);
+        } else if (/^\d+$/.test(part) && parseInt(part, 10) >= 1) {
+          var n = parseInt(part, 10);
+          ranges.push([n, n]);
+        } else {
+          bad = true;
+        }
+      });
+      if (bad || !ranges.length) { print(usage, 'dim'); return; }
+      function wanted(idx) { // idx は1始まり。重なった指定でも1回だけ出す
+        return ranges.some(function (r) { return idx >= r[0] && idx <= r[1]; });
+      }
+      var path = resolvePath(files[0]);
+      if (!isSiteFile(path)) { print('そのファイルはない: ' + files[0] + ' — ls で場所を確かめて', 'dim'); return; }
+      if (typeof fetch !== 'function') { print('この環境ではファイルが読めない（' + path + ' を開いてみて）', 'dim'); return; }
+      // works/ は site/ の外（リポジトリ直下）にあるので、1つ多く ../ を付ける。
+      var url = ROOT + (path.indexOf('works/') === 0 ? '../' : '') + path;
+      fetch(url).then(function (r) { return r.text(); }).then(function (text) {
+        var lines = text.split('\n');
+        if (lines.length && lines[lines.length - 1] === '') lines.pop();
+        lines.forEach(function (line) {
+          if (mode === 'c') {
+            print(Array.from(line).filter(function (_, j) { return wanted(j + 1); }).join(''));
+          } else if (line.indexOf(delim) === -1) {
+            print(line);
+          } else {
+            print(line.split(delim).filter(function (_, j) { return wanted(j + 1); }).join(delim));
+          }
+        });
       }, function () { print('そのファイルは読めない: ' + path, 'dim'); });
     },
     clear: function () { out.textContent = ''; },
