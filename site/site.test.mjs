@@ -1271,6 +1271,53 @@ try {
   check('terminal: which cut は組み込みコマンド', outText().includes('cut: 組み込みコマンド'), outText());
   tin.value = 'help cut'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
   check('terminal: help cut は cut の使い方だけ出す', outText().includes('cut -c'), outText());
+  // paste: ファイルを横に並べる（cut の相方。-d は区切り、-s はファイルごとに1行）
+  // 期待値は実ファイルをテスト側で並べる（paste の並べ方そのものは実装と別に書く）
+  function pasteOut(listOfLines, delim) {
+    const rows = Math.max(...listOfLines.map(l => l.length));
+    const out = [];
+    for (let r = 0; r < rows; r++) out.push(listOfLines.map(l => r < l.length ? l[r] : '').join(delim));
+    return out;
+  }
+  tin.value = 'help'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: help に paste がある', outText().includes('paste [-s]'), outText());
+  before = tout.children.length;
+  tin.value = 'paste notes.md version.js'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: paste notes.md version.js はタブで横に並べる', newOut(before).includes(pasteOut([notesLines, versionLines], '\t').join('\n')), newOut(before));
+  check('terminal: paste の最初は両ファイルの最初の行', newOut(before).split('\n')[1] === notesLines[0] + '\t' + versionLines[0], newOut(before));
+  check('terminal: paste は短いほうを空欄にする', newOut(before).split('\n').pop() === notesLines[notesLines.length - 1] + '\t', newOut(before));
+  before = tout.children.length;
+  tin.value = 'paste -d : notes.md version.js'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: paste -d : は : でつなぐ', newOut(before).includes(pasteOut([notesLines, versionLines], ':').join('\n')), newOut(before));
+  before = tout.children.length;
+  tin.value = 'paste -d: notes.md version.js'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: paste -d: はくっつけた書き方と同じ', newOut(before).includes(pasteOut([notesLines, versionLines], ':').join('\n')), newOut(before));
+  before = tout.children.length;
+  tin.value = 'paste -s -d : version.js notes.md'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: paste -s はファイルごとに1行につなぐ', newOut(before).includes(versionLines.join(':')) && newOut(before).includes(notesLines.join(':')), newOut(before));
+  tin.value = 'cd works'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  before = tout.children.length;
+  tin.value = 'paste chess.html ../version.js'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: cd したあと paste chess.html ../version.js は移動先基準で並べる', newOut(before).includes(pasteOut([chessLines, versionLines], '\t').join('\n')), newOut(before));
+  tin.value = 'cd'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  tin.value = 'paste notes.md hogehoge'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: paste hogehoge はないファイルの案内', outText().includes('そのファイルはない: hogehoge'), outText());
+  tin.value = 'paste'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: paste は引数なしだと使い方の案内', outText().includes('使い方: paste'), outText());
+  tin.value = 'paste -x notes.md'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: paste -x だと使い方の案内', outText().includes('使い方: paste'), outText());
+  tin.value = 'paste -d :: notes.md version.js'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: paste -d が2文字だと使い方の案内', outText().includes('使い方: paste'), outText());
+  tin.value = 'paste -d'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: paste -d だけだと使い方の案内', outText().includes('使い方: paste'), outText());
+  tsandbox.fetch = function () { return stubFetch('fail'); };
+  tin.value = 'paste notes.md version.js'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: paste の fetch 失敗は案内', outText().includes('そのファイルは読めない: notes.md'), outText());
+  tsandbox.fetch = function (url) { return stubFetch('ok', url); };
+  tin.value = 'which paste'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: which paste は組み込みコマンド', outText().includes('paste: 組み込みコマンド'), outText());
+  tin.value = 'help paste'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: help paste は paste の使い方だけ出す', outText().includes('paste [-s]'), outText());
 } catch (e) {
   check('terminal.js: スタブ動作確認', false, String(e && e.stack || e));
 }

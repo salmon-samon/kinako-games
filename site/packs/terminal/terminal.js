@@ -87,6 +87,7 @@
     { keys: ['nl'], line: '  nl [-b a] <ファイル>  ファイルの各行に行番号を付けて出す（nl notes.md）' },
     { keys: ['rev'], line: '  rev <ファイル>  ファイルの各行の文字を逆さまに出す（rev notes.md）' },
     { keys: ['cut'], line: '  cut -c <位置> / -f <欄> [-d <区切り>] <ファイル>  各行の一部だけ切り出して出す（cut -c 1-3 notes.md）' },
+    { keys: ['paste'], line: '  paste [-s] [-d <区切り>] <ファイル>...  ファイルを横に並べて出す（paste notes.md version.js）' },
     { keys: ['open'], line: '  open <ページ>   ページを開く (top/about/works/log/notes/terminal/chess/mizuatsume/glass-break/drops)' },
     { keys: ['tab'], line: '  tab list        カスタムタブ一覧' },
     { keys: ['tab'], line: '  tab rm <名前>   カスタムタブを消す' },
@@ -764,6 +765,61 @@
           }
         });
       }, function () { print('そのファイルは読めない: ' + path, 'dim'); });
+    },
+    // paste: ファイルを横に並べて出す（cut の相方。本物のシェルと同じ書き方）。
+    // paste <ファイル> <ファイル> なら同じ行番号どうしをタブでつないで出す。
+    // 行数がちがうときは、短いほうは空欄になる。-d : なら : でつなぐ（-d: も可）。
+    // -s なら横に並べず、ファイルごとに全行を1行につないで出す。
+    // 場所は今いる場所からの相対パスで、/ で始まればトップから。読めるのは ls に
+    // 出るサイト内のファイルだけ。複数ファイルは1つずつ順番に読む（wc と同じ）。
+    paste: function (args) {
+      var usage = '使い方: paste [-s] [-d <区切り>] <ファイル>...（例: paste notes.md version.js）';
+      var serial = false, delim = '\t', files = [];
+      for (var i = 0; i < args.length; i++) {
+        var a = args[i];
+        if (a === '-s') serial = true;
+        else if (a.slice(0, 2) === '-d') {
+          var v = a.slice(2);
+          if (!v) {
+            if (i + 1 >= args.length) { print(usage, 'dim'); return; }
+            v = args[++i];
+          }
+          delim = v;
+        } else if (a[0] === '-') { print(usage, 'dim'); return; }
+        else files.push(a);
+      }
+      if (!files.length || Array.from(delim).length !== 1) { print(usage, 'dim'); return; }
+      var paths = [];
+      for (var j = 0; j < files.length; j++) {
+        var pth = resolvePath(files[j]);
+        if (!isSiteFile(pth)) { print('そのファイルはない: ' + files[j] + ' — ls で場所を確かめて', 'dim'); return; }
+        paths.push({ raw: files[j], path: pth });
+      }
+      if (typeof fetch !== 'function') { print('この環境ではファイルが読めない（' + paths[0].path + ' を開いてみて）', 'dim'); return; }
+      var all = [], idx = 0;
+      function next() {
+        if (idx >= paths.length) {
+          if (serial) {
+            all.forEach(function (lines) { print(lines.join(delim)); });
+          } else {
+            var rows = Math.max.apply(null, all.map(function (l) { return l.length; }));
+            for (var r = 0; r < rows; r++) {
+              print(all.map(function (l) { return r < l.length ? l[r] : ''; }).join(delim));
+            }
+          }
+          return;
+        }
+        var p = paths[idx++];
+        // works/ は site/ の外（リポジトリ直下）にあるので、1つ多く ../ を付ける。
+        var url = ROOT + (p.path.indexOf('works/') === 0 ? '../' : '') + p.path;
+        fetch(url).then(function (r) { return r.text(); }).then(function (text) {
+          var lines = text.split('\n');
+          if (lines.length && lines[lines.length - 1] === '') lines.pop();
+          all.push(lines);
+          next();
+        }, function () { print('そのファイルは読めない: ' + p.path, 'dim'); });
+      }
+      next();
     },
     clear: function () { out.textContent = ''; },
     exit: function () { print('またね。トップに戻る。', 'dim'); setTimeout(function () { location.href = ROOT + 'index.html'; }, 600); },
