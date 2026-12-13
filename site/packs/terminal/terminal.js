@@ -88,6 +88,7 @@
     { keys: ['rev'], line: '  rev <ファイル>  ファイルの各行の文字を逆さまに出す（rev notes.md）' },
     { keys: ['cut'], line: '  cut -c <位置> / -f <欄> [-d <区切り>] <ファイル>  各行の一部だけ切り出して出す（cut -c 1-3 notes.md）' },
     { keys: ['paste'], line: '  paste [-s] [-d <区切り>] <ファイル>...  ファイルを横に並べて出す（paste notes.md version.js）' },
+    { keys: ['fold'], line: '  fold [-w <幅>] <ファイル>  長い行を指定の幅で折り返して出す（fold -w 20 notes.md）' },
     { keys: ['open'], line: '  open <ページ>   ページを開く (top/about/works/log/notes/terminal/chess/mizuatsume/glass-break/drops)' },
     { keys: ['tab'], line: '  tab list        カスタムタブ一覧' },
     { keys: ['tab'], line: '  tab rm <名前>   カスタムタブを消す' },
@@ -820,6 +821,46 @@
         }, function () { print('そのファイルは読めない: ' + p.path, 'dim'); });
       }
       next();
+    },
+    // fold: 長い行を指定の幅で折り返して出す（本物のシェルと同じ書き方）。
+    // fold <ファイル> なら80文字、fold -w 20 <ファイル> や fold -w20 / fold -20 なら
+    // 20文字で折り返す。文字はコードポイント単位で数える（絵文字みたいな2文字分の
+    // 文字も壊れない）。空行は空行のまま出す。場所は今いる場所からの相対パスで、
+    // / で始まればトップから。読めるのは ls に出るサイト内のファイルだけ。
+    fold: function (args) {
+      var usage = '使い方: fold [-w <幅>] <ファイル>（例: fold -w 20 notes.md）';
+      var width = 80, files = [];
+      for (var i = 0; i < args.length; i++) {
+        var a = args[i];
+        if (a.slice(0, 2) === '-w') {
+          var v = a.slice(2);
+          if (!v) {
+            if (i + 1 >= args.length) { print(usage, 'dim'); return; }
+            v = args[++i];
+          }
+          if (!/^\d+$/.test(v) || parseInt(v, 10) < 1) { print(usage, 'dim'); return; }
+          width = parseInt(v, 10);
+        } else if (/^-\d+$/.test(a)) {
+          width = parseInt(a.slice(1), 10);
+          if (width < 1) { print(usage, 'dim'); return; }
+        } else if (a[0] === '-') { print(usage, 'dim'); return; }
+        else files.push(a);
+      }
+      if (files.length !== 1) { print(usage, 'dim'); return; }
+      var path = resolvePath(files[0]);
+      if (!isSiteFile(path)) { print('そのファイルはない: ' + files[0] + ' — ls で場所を確かめて', 'dim'); return; }
+      if (typeof fetch !== 'function') { print('この環境ではファイルが読めない（' + path + ' を開いてみて）', 'dim'); return; }
+      // works/ は site/ の外（リポジトリ直下）にあるので、1つ多く ../ を付ける。
+      var url = ROOT + (path.indexOf('works/') === 0 ? '../' : '') + path;
+      fetch(url).then(function (r) { return r.text(); }).then(function (text) {
+        var lines = text.split('\n');
+        if (lines.length && lines[lines.length - 1] === '') lines.pop();
+        lines.forEach(function (line) {
+          var chars = Array.from(line);
+          if (!chars.length) { print(''); return; }
+          for (var j = 0; j < chars.length; j += width) print(chars.slice(j, j + width).join(''));
+        });
+      }, function () { print('そのファイルは読めない: ' + path, 'dim'); });
     },
     clear: function () { out.textContent = ''; },
     exit: function () { print('またね。トップに戻る。', 'dim'); setTimeout(function () { location.href = ROOT + 'index.html'; }, 600); },

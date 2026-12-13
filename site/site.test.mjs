@@ -1318,6 +1318,61 @@ try {
   check('terminal: which paste は組み込みコマンド', outText().includes('paste: 組み込みコマンド'), outText());
   tin.value = 'help paste'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
   check('terminal: help paste は paste の使い方だけ出す', outText().includes('paste [-s]'), outText());
+  // fold: 長い行を指定の幅で折り返す（既定は80文字。-w20 / -20 の書き方もできる）
+  // 期待値は実ファイルをテスト側で折り返す（fold の折り返しそのものは実装と別に書く）
+  function foldOut(lines, width) {
+    const out = [];
+    for (const l of lines) {
+      const chars = [...l];
+      if (!chars.length) { out.push(''); continue; }
+      for (let j = 0; j < chars.length; j += width) out.push(chars.slice(j, j + width).join(''));
+    }
+    return out;
+  }
+  tin.value = 'help'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: help に fold がある', outText().includes('fold [-w'), outText());
+  before = tout.children.length;
+  tin.value = 'fold notes.md'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: fold notes.md は80文字で折り返す', newOut(before).includes(foldOut(notesLines, 80).join('\n')), newOut(before));
+  before = tout.children.length;
+  tin.value = 'fold -w 10 notes.md'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: fold -w 10 notes.md は10文字で折り返す', newOut(before).includes(foldOut(notesLines, 10).join('\n')), newOut(before));
+  check('terminal: fold -w 10 の最初は最初の行の最初の10文字', newOut(before).split('\n')[1] === [...notesLines[0]].slice(0, 10).join(''), newOut(before));
+  check('terminal: fold -w 10 はどの行も10文字以内', newOut(before).split('\n').slice(1).every(l => [...l].length <= 10), newOut(before));
+  check('terminal: fold は空行を空行のまま出す', newOut(before).split('\n').indexOf('') !== -1, newOut(before));
+  before = tout.children.length;
+  tin.value = 'fold -w10 notes.md'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: fold -w10 はくっつけた書き方と同じ', newOut(before).includes(foldOut(notesLines, 10).join('\n')), newOut(before));
+  before = tout.children.length;
+  tin.value = 'fold -10 notes.md'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: fold -10 は -w 10 と同じ', newOut(before).includes(foldOut(notesLines, 10).join('\n')), newOut(before));
+  tin.value = 'cd works'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  before = tout.children.length;
+  tin.value = 'fold -w 20 chess.html'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: cd したあと fold -w 20 chess.html は移動先のファイルを出す', newOut(before).includes(foldOut(chessLines, 20).join('\n')), newOut(before));
+  tin.value = 'cd'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  tin.value = 'fold hogehoge'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: fold hogehoge はないファイルの案内', outText().includes('そのファイルはない: hogehoge'), outText());
+  tin.value = 'fold'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: fold は引数なしだと使い方の案内', outText().includes('使い方: fold'), outText());
+  tin.value = 'fold notes.md version.js'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: fold はファイルが2つだと使い方の案内', outText().includes('使い方: fold'), outText());
+  tin.value = 'fold -x notes.md'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: fold -x だと使い方の案内', outText().includes('使い方: fold'), outText());
+  tin.value = 'fold -w 0 notes.md'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: fold -w 0 は使い方の案内', outText().includes('使い方: fold'), outText());
+  tin.value = 'fold -w abc notes.md'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: fold -w abc は使い方の案内', outText().includes('使い方: fold'), outText());
+  tin.value = 'fold -w'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: fold -w だけだと使い方の案内', outText().includes('使い方: fold'), outText());
+  tsandbox.fetch = function () { return stubFetch('fail'); };
+  tin.value = 'fold notes.md'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: fold の fetch 失敗は案内', outText().includes('そのファイルは読めない: notes.md'), outText());
+  tsandbox.fetch = function (url) { return stubFetch('ok', url); };
+  tin.value = 'which fold'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: which fold は組み込みコマンド', outText().includes('fold: 組み込みコマンド'), outText());
+  tin.value = 'help fold'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: help fold は fold の使い方だけ出す', outText().includes('fold [-w'), outText());
 } catch (e) {
   check('terminal.js: スタブ動作確認', false, String(e && e.stack || e));
 }
