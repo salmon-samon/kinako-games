@@ -1373,6 +1373,70 @@ try {
   check('terminal: which fold は組み込みコマンド', outText().includes('fold: 組み込みコマンド'), outText());
   tin.value = 'help fold'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
   check('terminal: help fold は fold の使い方だけ出す', outText().includes('fold [-w'), outText());
+
+  // comm: 2ファイルを行単位で比べる（-1/-2/-3 で列を消せる。-12 の組み合わせも）
+  // 期待値は実ファイルをテスト側で比べる（comm の比べ方そのものは実装と別に書く）
+  function commOut(aLines, bLines, hide) {
+    const out = [];
+    const emit = (col, line) => {
+      if (hide.includes(col)) return;
+      let tabs = 0;
+      for (let c = 1; c < col; c++) if (!hide.includes(c)) tabs++;
+      out.push('\t'.repeat(tabs) + line);
+    };
+    let x = 0, y = 0;
+    while (x < aLines.length && y < bLines.length) {
+      if (aLines[x] === bLines[y]) { emit(3, aLines[x]); x++; y++; }
+      else if (aLines[x] < bLines[y]) { emit(1, aLines[x]); x++; }
+      else { emit(2, bLines[y]); y++; }
+    }
+    while (x < aLines.length) { emit(1, aLines[x]); x++; }
+    while (y < bLines.length) { emit(2, bLines[y]); y++; }
+    return out;
+  }
+  tin.value = 'help'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: help に comm がある', outText().includes('comm [-123]'), outText());
+  before = tout.children.length;
+  tin.value = 'comm notes.md version.js'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: comm notes.md version.js は3列で比べる', newOut(before).includes(commOut(notesLines, versionLines, []).join('\n')), newOut(before));
+  before = tout.children.length;
+  tin.value = 'comm notes.md notes.md'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: comm notes.md notes.md は全部3列目（タブ2つ下げ）', newOut(before).includes(notesLines.map(l => '\t\t' + l).join('\n')), newOut(before));
+  before = tout.children.length;
+  tin.value = 'comm -12 notes.md notes.md'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: comm -12 は共通の行だけタブなしで出す', newOut(before).includes('\n' + notesLines.join('\n')), newOut(before));
+  before = tout.children.length;
+  tin.value = 'comm -3 notes.md version.js'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: comm -3 は共通の行を出さない', newOut(before).includes(commOut(notesLines, versionLines, [3]).join('\n')), newOut(before));
+  check('terminal: comm -3 の出力にタブ2つ下げの行はない', !newOut(before).split('\n').slice(1).some(l => l.startsWith('\t\t')), newOut(before));
+  before = tout.children.length;
+  tin.value = 'comm -1 -2 notes.md notes.md'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: comm -1 -2 は分けて書いても -12 と同じ', newOut(before).includes('\n' + notesLines.join('\n')), newOut(before));
+  tin.value = 'cd works'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  before = tout.children.length;
+  tin.value = 'comm chess.html ../version.js'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: cd したあと comm chess.html ../version.js は移動先基準で比べる', newOut(before).includes(commOut(chessLines, versionLines, []).join('\n')), newOut(before));
+  tin.value = 'cd'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  tin.value = 'comm notes.md hogehoge'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: comm hogehoge はないファイルの案内', outText().includes('そのファイルはない: hogehoge'), outText());
+  tin.value = 'comm notes.md'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: comm はファイルが1つだと使い方の案内', outText().includes('使い方: comm'), outText());
+  tin.value = 'comm'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: comm は引数なしだと使い方の案内', outText().includes('使い方: comm'), outText());
+  tin.value = 'comm notes.md version.js log.html'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: comm はファイルが3つだと使い方の案内', outText().includes('使い方: comm'), outText());
+  tin.value = 'comm -x notes.md version.js'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: comm -x だと使い方の案内', outText().includes('使い方: comm'), outText());
+  tin.value = 'comm -4 notes.md version.js'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: comm -4 だと使い方の案内', outText().includes('使い方: comm'), outText());
+  tsandbox.fetch = function () { return stubFetch('fail'); };
+  tin.value = 'comm notes.md version.js'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: comm の fetch 失敗は案内', outText().includes('そのファイルは読めない: notes.md'), outText());
+  tsandbox.fetch = function (url) { return stubFetch('ok', url); };
+  tin.value = 'which comm'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: which comm は組み込みコマンド', outText().includes('comm: 組み込みコマンド'), outText());
+  tin.value = 'help comm'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: help comm は comm の使い方だけ出す', outText().includes('comm [-123]'), outText());
 } catch (e) {
   check('terminal.js: スタブ動作確認', false, String(e && e.stack || e));
 }

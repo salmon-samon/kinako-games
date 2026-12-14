@@ -89,6 +89,7 @@
     { keys: ['cut'], line: '  cut -c <位置> / -f <欄> [-d <区切り>] <ファイル>  各行の一部だけ切り出して出す（cut -c 1-3 notes.md）' },
     { keys: ['paste'], line: '  paste [-s] [-d <区切り>] <ファイル>...  ファイルを横に並べて出す（paste notes.md version.js）' },
     { keys: ['fold'], line: '  fold [-w <幅>] <ファイル>  長い行を指定の幅で折り返して出す（fold -w 20 notes.md）' },
+    { keys: ['comm'], line: '  comm [-123] <ファイル> <ファイル>  2つのファイルを行単位で比べる（comm notes.md version.js）' },
     { keys: ['open'], line: '  open <ページ>   ページを開く (top/about/works/log/notes/terminal/chess/mizuatsume/glass-break/drops)' },
     { keys: ['tab'], line: '  tab list        カスタムタブ一覧' },
     { keys: ['tab'], line: '  tab rm <名前>   カスタムタブを消す' },
@@ -861,6 +862,65 @@
           for (var j = 0; j < chars.length; j += width) print(chars.slice(j, j + width).join(''));
         });
       }, function () { print('そのファイルは読めない: ' + path, 'dim'); });
+    },
+    // comm: 2つのファイルを行単位で比べる（sort / uniq の相方。本物のシェルと同じ書き方）。
+    // 1列目は1つ目のファイルだけにある行、2列目は2つ目だけにある行（タブ1つ下げ）、
+    // 3列目は両方にある行（タブ2つ下げ）。-1 / -2 / -3 でその列を出さなくでき、
+    // -12 のように組み合わせもできる（消した列のぶんタブも減る）。
+    // 本物の comm と同じく、行が並べ替え済み（sort 済み）である前提で頭から比べる。
+    // 場所は今いる場所からの相対パスで、/ で始まればトップから。読めるのは ls に
+    // 出るサイト内のファイルだけ。2ファイルは1つずつ順番に読む（paste と同じ）。
+    comm: function (args) {
+      var usage = '使い方: comm [-123] <ファイル> <ファイル>（例: comm notes.md version.js）';
+      var hide = {}, files = [];
+      for (var i = 0; i < args.length; i++) {
+        var a = args[i];
+        if (/^-[123]+$/.test(a)) {
+          for (var k = 1; k < a.length; k++) hide[a[k]] = true;
+        } else if (a[0] === '-') { print(usage, 'dim'); return; }
+        else files.push(a);
+      }
+      if (files.length !== 2) { print(usage, 'dim'); return; }
+      var paths = [];
+      for (var j = 0; j < files.length; j++) {
+        var pth = resolvePath(files[j]);
+        if (!isSiteFile(pth)) { print('そのファイルはない: ' + files[j] + ' — ls で場所を確かめて', 'dim'); return; }
+        paths.push({ raw: files[j], path: pth });
+      }
+      if (typeof fetch !== 'function') { print('この環境ではファイルが読めない（' + paths[0].path + ' を開いてみて）', 'dim'); return; }
+      // 列 col（1〜3）の行を出す。タブの数は、その列より前で消えていない列の数。
+      function emit(col, line) {
+        if (hide[col]) return;
+        var tabs = 0;
+        for (var c = 1; c < col; c++) if (!hide[c]) tabs++;
+        var prefix = '';
+        for (var t = 0; t < tabs; t++) prefix += '\t';
+        print(prefix + line);
+      }
+      var all = [], idx = 0;
+      function next() {
+        if (idx >= paths.length) {
+          var aLines = all[0], bLines = all[1], x = 0, y = 0;
+          while (x < aLines.length && y < bLines.length) {
+            if (aLines[x] === bLines[y]) { emit(3, aLines[x]); x++; y++; }
+            else if (aLines[x] < bLines[y]) { emit(1, aLines[x]); x++; }
+            else { emit(2, bLines[y]); y++; }
+          }
+          while (x < aLines.length) { emit(1, aLines[x]); x++; }
+          while (y < bLines.length) { emit(2, bLines[y]); y++; }
+          return;
+        }
+        var p = paths[idx++];
+        // works/ は site/ の外（リポジトリ直下）にあるので、1つ多く ../ を付ける。
+        var url = ROOT + (p.path.indexOf('works/') === 0 ? '../' : '') + p.path;
+        fetch(url).then(function (r) { return r.text(); }).then(function (text) {
+          var lines = text.split('\n');
+          if (lines.length && lines[lines.length - 1] === '') lines.pop();
+          all.push(lines);
+          next();
+        }, function () { print('そのファイルは読めない: ' + p.path, 'dim'); });
+      }
+      next();
     },
     clear: function () { out.textContent = ''; },
     exit: function () { print('またね。トップに戻る。', 'dim'); setTimeout(function () { location.href = ROOT + 'index.html'; }, 600); },
