@@ -90,6 +90,7 @@
     { keys: ['paste'], line: '  paste [-s] [-d <区切り>] <ファイル>...  ファイルを横に並べて出す（paste notes.md version.js）' },
     { keys: ['fold'], line: '  fold [-w <幅>] <ファイル>  長い行を指定の幅で折り返して出す（fold -w 20 notes.md）' },
     { keys: ['comm'], line: '  comm [-123] <ファイル> <ファイル>  2つのファイルを行単位で比べる（comm notes.md version.js）' },
+    { keys: ['diff'], line: '  diff [-u] <ファイル> <ファイル>  2つのファイルのちがいを出す（diff notes.md version.js）' },
     { keys: ['open'], line: '  open <ページ>   ページを開く (top/about/works/log/notes/terminal/chess/mizuatsume/glass-break/drops)' },
     { keys: ['tab'], line: '  tab list        カスタムタブ一覧' },
     { keys: ['tab'], line: '  tab rm <名前>   カスタムタブを消す' },
@@ -908,6 +909,125 @@
           }
           while (x < aLines.length) { emit(1, aLines[x]); x++; }
           while (y < bLines.length) { emit(2, bLines[y]); y++; }
+          return;
+        }
+        var p = paths[idx++];
+        // works/ は site/ の外（リポジトリ直下）にあるので、1つ多く ../ を付ける。
+        var url = ROOT + (p.path.indexOf('works/') === 0 ? '../' : '') + p.path;
+        fetch(url).then(function (r) { return r.text(); }).then(function (text) {
+          var lines = text.split('\n');
+          if (lines.length && lines[lines.length - 1] === '') lines.pop();
+          all.push(lines);
+          next();
+        }, function () { print('そのファイルは読めない: ' + p.path, 'dim'); });
+      }
+      next();
+    },
+    // diff: 2つのファイルのちがいを出す（comm の相方。本物のシェルと同じ書き方）。
+    // 既定は通常形式（2c2 / < 古い行 / --- / > 新しい行、追加は a、削除は d）。
+    // -u なら統一形式（--- / +++ / @@ -1,3 +1,4 @@、前後3行の文脈付き）。
+    // comm と違って行の並び順は前提にしない。共通する行の並び（LCS）を探して、
+    // そこから外れた行を「消えた／増えた」として出す。同じファイル同士なら
+    // 本物の diff は何も出さないけど、ここでは「ちがいはない」と案内する。
+    // 場所は今いる場所からの相対パスで、/ で始まればトップから。読めるのは ls に
+    // 出るサイト内のファイルだけ。2ファイルは1つずつ順番に読む（comm と同じ）。
+    diff: function (args) {
+      var usage = '使い方: diff [-u] <ファイル> <ファイル>（例: diff notes.md version.js）';
+      var unified = false, files = [];
+      for (var i = 0; i < args.length; i++) {
+        var a = args[i];
+        if (a === '-u') unified = true;
+        else if (a[0] === '-') { print(usage, 'dim'); return; }
+        else files.push(a);
+      }
+      if (files.length !== 2) { print(usage, 'dim'); return; }
+      var paths = [];
+      for (var j = 0; j < files.length; j++) {
+        var pth = resolvePath(files[j]);
+        if (!isSiteFile(pth)) { print('そのファイルはない: ' + files[j] + ' — ls で場所を確かめて', 'dim'); return; }
+        paths.push({ raw: files[j], path: pth });
+      }
+      if (typeof fetch !== 'function') { print('この環境ではファイルが読めない（' + paths[0].path + ' を開いてみて）', 'dim'); return; }
+      // LCS の表を作って頭からたどり、操作の列（' '=共通 / '-'=消えた / '+'=増えた）にする。
+      // 同点のときは '-' を先にするので、変更の塊では消えた行が先、増えた行が後になる。
+      function editOps(aLines, bLines) {
+        var n = aLines.length, m = bLines.length, w = m + 1;
+        var dp = new Uint32Array((n + 1) * w);
+        for (var x = n - 1; x >= 0; x--) {
+          for (var y = m - 1; y >= 0; y--) {
+            dp[x * w + y] = aLines[x] === bLines[y]
+              ? dp[(x + 1) * w + y + 1] + 1
+              : Math.max(dp[(x + 1) * w + y], dp[x * w + y + 1]);
+          }
+        }
+        var ops = [], x2 = 0, y2 = 0;
+        while (x2 < n && y2 < m) {
+          if (aLines[x2] === bLines[y2]) { ops.push({ t: ' ', line: aLines[x2] }); x2++; y2++; }
+          else if (dp[(x2 + 1) * w + y2] >= dp[x2 * w + y2 + 1]) { ops.push({ t: '-', line: aLines[x2] }); x2++; }
+          else { ops.push({ t: '+', line: bLines[y2] }); y2++; }
+        }
+        while (x2 < n) { ops.push({ t: '-', line: aLines[x2] }); x2++; }
+        while (y2 < m) { ops.push({ t: '+', line: bLines[y2] }); y2++; }
+        return ops;
+      }
+      // 行番号の範囲（1つだけならその番号、複数なら 始-終）。
+      function range(start, count) { return count === 1 ? '' + start : start + '-' + (start + count - 1); }
+      function printNormal(ops) {
+        var aPos = 1, bPos = 1, k = 0;
+        while (k < ops.length) {
+          if (ops[k].t === ' ') { aPos++; bPos++; k++; continue; }
+          var dels = [], adds = [], aStart = aPos, bStart = bPos;
+          while (k < ops.length && ops[k].t !== ' ') {
+            if (ops[k].t === '-') { dels.push(ops[k].line); aPos++; }
+            else { adds.push(ops[k].line); bPos++; }
+            k++;
+          }
+          if (dels.length && adds.length) print(range(aStart, dels.length) + 'c' + range(bStart, adds.length));
+          else if (adds.length) print((aStart - 1) + 'a' + range(bStart, adds.length));
+          else print(range(aStart, dels.length) + 'd' + (bStart - 1));
+          dels.forEach(function (line) { print('< ' + line); });
+          if (dels.length && adds.length) print('---');
+          adds.forEach(function (line) { print('> ' + line); });
+        }
+      }
+      function printUnified(ops) {
+        print('--- ' + paths[0].raw);
+        print('+++ ' + paths[1].raw);
+        // 各操作の直前までの行番号（a 側・b 側）を付けておく。
+        var aPos = 1, bPos = 1;
+        ops.forEach(function (op) {
+          op.aPos = aPos; op.bPos = bPos;
+          if (op.t !== '+') aPos++;
+          if (op.t !== '-') bPos++;
+        });
+        // 変更のある場所を、前後3行の文脈で囲んで塊にする（近い塊はつなげる）。
+        var CTX = 3, hunks = [], start = -1, lastChange = -1;
+        for (var k = 0; k < ops.length; k++) {
+          if (ops[k].t === ' ') continue;
+          if (start === -1) start = Math.max(0, k - CTX);
+          else if (k - lastChange > CTX * 2 + 1) { hunks.push([start, lastChange + CTX]); start = k - CTX; }
+          lastChange = k;
+        }
+        if (start !== -1) hunks.push([start, Math.min(ops.length - 1, lastChange + CTX)]);
+        hunks.forEach(function (h) {
+          var slice = ops.slice(h[0], h[1] + 1);
+          var aCount = slice.filter(function (op) { return op.t !== '+'; }).length;
+          var bCount = slice.filter(function (op) { return op.t !== '-'; }).length;
+          // 行数が0のときは、その直前の行番号を出す（本物の diff と同じ）。
+          var aStart = aCount ? slice[0].aPos : slice[0].aPos - 1;
+          var bStart = bCount ? slice[0].bPos : slice[0].bPos - 1;
+          print('@@ -' + aStart + (aCount === 1 ? '' : ',' + aCount) + ' +' + bStart + (bCount === 1 ? '' : ',' + bCount) + ' @@');
+          slice.forEach(function (op) { print(op.t + op.line); });
+        });
+      }
+      var all = [], idx = 0;
+      function next() {
+        if (idx >= paths.length) {
+          var ops = editOps(all[0], all[1]);
+          if (!ops.some(function (op) { return op.t !== ' '; })) {
+            print('ちがいはない: ' + paths[0].raw + ' と ' + paths[1].raw + ' は同じ', 'dim');
+          } else if (unified) printUnified(ops);
+          else printNormal(ops);
           return;
         }
         var p = paths[idx++];

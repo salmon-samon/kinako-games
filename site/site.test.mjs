@@ -1437,6 +1437,68 @@ try {
   check('terminal: which comm は組み込みコマンド', outText().includes('comm: 組み込みコマンド'), outText());
   tin.value = 'help comm'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
   check('terminal: help comm は comm の使い方だけ出す', outText().includes('comm [-123]'), outText());
+
+  // diff: 2ファイルのちがいを出す（既定は通常形式、-u で統一形式）
+  // 小さい中身を fetch で差し替えて、期待値をそのまま書く
+  function cannedFetch(notesBody, versionBody) {
+    return function (url) {
+      const body = url.indexOf('notes.md') !== -1 ? notesBody : versionBody;
+      const resp = { text: function () { return { then: function (ok) { ok(body); return dummyThen; } }; } };
+      return { then: function (ok) { return ok(resp); } };
+    };
+  }
+  tin.value = 'help'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: help に diff がある', outText().includes('diff [-u]'), outText());
+  tsandbox.fetch = cannedFetch('a\nb\nc\n', 'a\nx\nc\nd\n');
+  before = tout.children.length;
+  tin.value = 'diff notes.md version.js'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: diff は通常形式で変更と追加を出す', newOut(before).includes('2c2\n< b\n---\n> x\n3a4\n> d'), newOut(before));
+  before = tout.children.length;
+  tin.value = 'diff -u notes.md version.js'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: diff -u は統一形式で文脈付きに出す', newOut(before).includes('--- notes.md\n+++ version.js\n@@ -1,3 +1,4 @@\n a\n-b\n+x\n c\n+d'), newOut(before));
+  tsandbox.fetch = cannedFetch('a\nc\n', 'a\nb\nc\n');
+  before = tout.children.length;
+  tin.value = 'diff notes.md version.js'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: diff は追加だけなら a で出す', newOut(before).includes('1a2\n> b'), newOut(before));
+  before = tout.children.length;
+  tin.value = 'diff version.js notes.md'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: diff は削除だけなら d で出す', newOut(before).includes('2d1\n< b'), newOut(before));
+  tsandbox.fetch = function (url) { return stubFetch('ok', url); };
+  before = tout.children.length;
+  tin.value = 'diff notes.md notes.md'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: diff notes.md notes.md はちがいはないと案内', newOut(before).includes('ちがいはない: notes.md と notes.md は同じ'), newOut(before));
+  before = tout.children.length;
+  tin.value = 'diff -u notes.md notes.md'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: diff -u でも同じなら塊を出さない', newOut(before).includes('ちがいはない') && !newOut(before).includes('@@'), newOut(before));
+  before = tout.children.length;
+  tin.value = 'diff notes.md version.js'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  const diffLines = newOut(before).split('\n').slice(1);
+  check('terminal: diff notes.md version.js は塊の見出しを出す', diffLines.some(l => /^\d+(-\d+)?[acd]\d+(-\d+)?$/.test(l)), newOut(before));
+  check('terminal: diff の < 行は全部 notes.md の行', diffLines.filter(l => l.startsWith('< ')).every(l => notesLines.includes(l.slice(2))), newOut(before));
+  check('terminal: diff の > 行は全部 version.js の行', diffLines.filter(l => l.startsWith('> ')).every(l => versionLines.includes(l.slice(2))), newOut(before));
+  tin.value = 'cd works'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  before = tout.children.length;
+  tin.value = 'diff chess.html ../version.js'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: cd したあと diff chess.html ../version.js は移動先基準で比べる', newOut(before).split('\n').slice(1).some(l => /^\d+(-\d+)?[acd]\d+(-\d+)?$/.test(l)), newOut(before));
+  tin.value = 'cd'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  tin.value = 'diff notes.md hogehoge'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: diff hogehoge はないファイルの案内', outText().includes('そのファイルはない: hogehoge'), outText());
+  tin.value = 'diff notes.md'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: diff はファイルが1つだと使い方の案内', outText().includes('使い方: diff'), outText());
+  tin.value = 'diff'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: diff は引数なしだと使い方の案内', outText().includes('使い方: diff'), outText());
+  tin.value = 'diff notes.md version.js log.html'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: diff はファイルが3つだと使い方の案内', outText().includes('使い方: diff'), outText());
+  tin.value = 'diff -x notes.md version.js'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: diff -x だと使い方の案内', outText().includes('使い方: diff'), outText());
+  tsandbox.fetch = function () { return stubFetch('fail'); };
+  tin.value = 'diff notes.md version.js'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: diff の fetch 失敗は案内', outText().includes('そのファイルは読めない: notes.md'), outText());
+  tsandbox.fetch = function (url) { return stubFetch('ok', url); };
+  tin.value = 'which diff'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: which diff は組み込みコマンド', outText().includes('diff: 組み込みコマンド'), outText());
+  tin.value = 'help diff'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: help diff は diff の使い方だけ出す', outText().includes('diff [-u]'), outText());
 } catch (e) {
   check('terminal.js: スタブ動作確認', false, String(e && e.stack || e));
 }
