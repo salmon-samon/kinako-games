@@ -91,6 +91,7 @@
     { keys: ['fold'], line: '  fold [-w <幅>] <ファイル>  長い行を指定の幅で折り返して出す（fold -w 20 notes.md）' },
     { keys: ['comm'], line: '  comm [-123] <ファイル> <ファイル>  2つのファイルを行単位で比べる（comm notes.md version.js）' },
     { keys: ['diff'], line: '  diff [-u] <ファイル> <ファイル>  2つのファイルのちがいを出す（diff notes.md version.js）' },
+    { keys: ['cmp'], line: '  cmp [-l] <ファイル> <ファイル>  2つのファイルをバイト単位で比べる（cmp notes.md version.js）' },
     { keys: ['open'], line: '  open <ページ>   ページを開く (top/about/works/log/notes/terminal/chess/mizuatsume/glass-break/drops)' },
     { keys: ['tab'], line: '  tab list        カスタムタブ一覧' },
     { keys: ['tab'], line: '  tab rm <名前>   カスタムタブを消す' },
@@ -1037,6 +1038,88 @@
           var lines = text.split('\n');
           if (lines.length && lines[lines.length - 1] === '') lines.pop();
           all.push(lines);
+          next();
+        }, function () { print('そのファイルは読めない: ' + p.path, 'dim'); });
+      }
+      next();
+    },
+    // cmp: 2つのファイルをバイト単位で比べる（diff / comm の相方。本物のシェルと同じ書き方）。
+    // diff が行のちがいを出すのに対して、こちらは最初にちがう場所（何バイト目・何行目）だけ出す。
+    // -l ならちがうバイトを全部「位置 8進 8進」で出す（多すぎるときは先頭200か所まで）。
+    // 片方がもう片方の頭と一致したまま終わっていたら、その旨を案内する。
+    // 同じファイル同士なら本物の cmp は何も出さないけど、ここでは「ちがいはない」と案内する。
+    // 場所は今いる場所からの相対パスで、/ で始まればトップから。読めるのは ls に
+    // 出るサイト内のファイルだけ。2ファイルは1つずつ順番に読む（diff と同じ）。
+    cmp: function (args) {
+      var usage = '使い方: cmp [-l] <ファイル> <ファイル>（例: cmp notes.md version.js）';
+      var list = false, files = [];
+      for (var i = 0; i < args.length; i++) {
+        var a = args[i];
+        if (a === '-l') list = true;
+        else if (a[0] === '-') { print(usage, 'dim'); return; }
+        else files.push(a);
+      }
+      if (files.length !== 2) { print(usage, 'dim'); return; }
+      var paths = [];
+      for (var j = 0; j < files.length; j++) {
+        var pth = resolvePath(files[j]);
+        if (!isSiteFile(pth)) { print('そのファイルはない: ' + files[j] + ' — ls で場所を確かめて', 'dim'); return; }
+        paths.push({ raw: files[j], path: pth });
+      }
+      if (typeof fetch !== 'function') { print('この環境ではファイルが読めない（' + paths[0].path + ' を開いてみて）', 'dim'); return; }
+      // 文字列を UTF-8 のバイト列にする（本物の cmp が比べるのはバイトなので）。
+      function utf8Bytes(text) {
+        var bytes = [];
+        for (var k = 0; k < text.length; k++) {
+          var cp = text.codePointAt(k);
+          if (cp > 0xffff) k++;
+          if (cp < 0x80) bytes.push(cp);
+          else if (cp < 0x800) bytes.push(0xc0 | (cp >> 6), 0x80 | (cp & 0x3f));
+          else if (cp < 0x10000) bytes.push(0xe0 | (cp >> 12), 0x80 | ((cp >> 6) & 0x3f), 0x80 | (cp & 0x3f));
+          else bytes.push(0xf0 | (cp >> 18), 0x80 | ((cp >> 12) & 0x3f), 0x80 | ((cp >> 6) & 0x3f), 0x80 | (cp & 0x3f));
+        }
+        return bytes;
+      }
+      // pos バイト目（0始まり）の直前までで何行目か（改行の数 + 1）。
+      function lineAt(bytes, pos) {
+        var line = 1;
+        for (var k = 0; k < pos; k++) if (bytes[k] === 0x0a) line++;
+        return line;
+      }
+      function oct(b) { var s = b.toString(8); while (s.length < 3) s = '0' + s; return s; }
+      var all = [], idx = 0;
+      function next() {
+        if (idx >= paths.length) {
+          var aB = utf8Bytes(all[0]), bB = utf8Bytes(all[1]);
+          var n = Math.min(aB.length, bB.length), first = -1, diffs = [];
+          for (var k = 0; k < n; k++) {
+            if (aB[k] !== bB[k]) { if (first === -1) first = k; diffs.push(k); }
+          }
+          if (first === -1 && aB.length === bB.length) {
+            print('ちがいはない: ' + paths[0].raw + ' と ' + paths[1].raw + ' は同じ', 'dim');
+            return;
+          }
+          if (list) {
+            var shown = diffs.slice(0, 200);
+            shown.forEach(function (pos) { print((pos + 1) + ' ' + oct(aB[pos]) + ' ' + oct(bB[pos])); });
+            if (diffs.length > shown.length) print('…ほか ' + (diffs.length - shown.length) + ' か所ちがう', 'dim');
+          }
+          if (first !== -1 && !list) {
+            print('ちがう: ' + paths[0].raw + ' と ' + paths[1].raw + ' は ' + (first + 1) + ' バイト目（' + lineAt(aB, first) + ' 行目）でちがう');
+          }
+          if (aB.length !== bB.length && (first === -1 || list)) {
+            // 片方がもう片方の頭と一致したまま終わっている。
+            var shortIdx = aB.length < bB.length ? 0 : 1;
+            var shortB = shortIdx === 0 ? aB : bB;
+            print('ちがう: ' + paths[shortIdx].raw + ' は ' + shortB.length + ' バイトで終わっていて、' + paths[1 - shortIdx].raw + ' のほうが長い（' + lineAt(shortB, shortB.length) + ' 行目）');
+          }
+          return;
+        }
+        var p = paths[idx++];
+        // works/ は site/ の外（リポジトリ直下）にあるので、1つ多く ../ を付ける。
+        var url = ROOT + (p.path.indexOf('works/') === 0 ? '../' : '') + p.path;
+        fetch(url).then(function (r) { return r.text(); }).then(function (text) {
+          all.push(text);
           next();
         }, function () { print('そのファイルは読めない: ' + p.path, 'dim'); });
       }

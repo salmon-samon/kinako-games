@@ -1499,6 +1499,59 @@ try {
   check('terminal: which diff は組み込みコマンド', outText().includes('diff: 組み込みコマンド'), outText());
   tin.value = 'help diff'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
   check('terminal: help diff は diff の使い方だけ出す', outText().includes('diff [-u]'), outText());
+
+  // cmp: 2ファイルをバイト単位で比べる（最初にちがう場所、-l で全部）
+  tin.value = 'help'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: help に cmp がある', outText().includes('cmp [-l]'), outText());
+  tsandbox.fetch = cannedFetch('a\nb\nc\n', 'a\nx\nc\nd\n');
+  before = tout.children.length;
+  tin.value = 'cmp notes.md version.js'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: cmp は最初にちがうバイトと行を出す', newOut(before).includes('ちがう: notes.md と version.js は 3 バイト目（2 行目）でちがう'), newOut(before));
+  before = tout.children.length;
+  tin.value = 'cmp -l notes.md version.js'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: cmp -l はちがうバイトを8進で出す', newOut(before).includes('3 142 170'), newOut(before));
+  tsandbox.fetch = cannedFetch('a\n', 'a\nb\n');
+  before = tout.children.length;
+  tin.value = 'cmp notes.md version.js'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: cmp は片方が短いと終わっていると案内', newOut(before).includes('ちがう: notes.md は 2 バイトで終わっていて、version.js のほうが長い（2 行目）'), newOut(before));
+  before = tout.children.length;
+  tin.value = 'cmp version.js notes.md'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: cmp は逆向きでも短いほうを案内', newOut(before).includes('ちがう: notes.md は 2 バイトで終わっていて、version.js のほうが長い'), newOut(before));
+  tsandbox.fetch = cannedFetch('あ\n', 'い\n');
+  before = tout.children.length;
+  tin.value = 'cmp notes.md version.js'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  // あ / い は UTF-8 の先頭2バイトが同じで、3バイト目でちがう（文字単位なら1文字目）
+  check('terminal: cmp は日本語もバイト単位で比べる', newOut(before).includes('は 3 バイト目（1 行目）でちがう'), newOut(before));
+  tsandbox.fetch = function (url) { return stubFetch('ok', url); };
+  before = tout.children.length;
+  tin.value = 'cmp notes.md notes.md'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: cmp notes.md notes.md はちがいはないと案内', newOut(before).includes('ちがいはない: notes.md と notes.md は同じ'), newOut(before));
+  before = tout.children.length;
+  tin.value = 'cmp notes.md version.js'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: cmp notes.md version.js はちがう場所を出す', /ちがう: notes\.md と version\.js は \d+ バイト目（\d+ 行目）でちがう/.test(newOut(before)), newOut(before));
+  tin.value = 'cd works'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  before = tout.children.length;
+  tin.value = 'cmp chess.html ../version.js'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: cd したあと cmp chess.html ../version.js は移動先基準で比べる', /ちがう: chess\.html と \.\.\/version\.js は \d+ バイト目/.test(newOut(before)), newOut(before));
+  tin.value = 'cd'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  tin.value = 'cmp notes.md hogehoge'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: cmp hogehoge はないファイルの案内', outText().includes('そのファイルはない: hogehoge'), outText());
+  tin.value = 'cmp notes.md'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: cmp はファイルが1つだと使い方の案内', outText().includes('使い方: cmp'), outText());
+  tin.value = 'cmp'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: cmp は引数なしだと使い方の案内', outText().includes('使い方: cmp'), outText());
+  tin.value = 'cmp notes.md version.js log.html'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: cmp はファイルが3つだと使い方の案内', outText().includes('使い方: cmp'), outText());
+  tin.value = 'cmp -x notes.md version.js'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: cmp -x だと使い方の案内', outText().includes('使い方: cmp'), outText());
+  tsandbox.fetch = function () { return stubFetch('fail'); };
+  tin.value = 'cmp notes.md version.js'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: cmp の fetch 失敗は案内', outText().includes('そのファイルは読めない: notes.md'), outText());
+  tsandbox.fetch = function (url) { return stubFetch('ok', url); };
+  tin.value = 'which cmp'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: which cmp は組み込みコマンド', outText().includes('cmp: 組み込みコマンド'), outText());
+  tin.value = 'help cmp'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: help cmp は cmp の使い方だけ出す', outText().includes('cmp [-l]'), outText());
 } catch (e) {
   check('terminal.js: スタブ動作確認', false, String(e && e.stack || e));
 }
