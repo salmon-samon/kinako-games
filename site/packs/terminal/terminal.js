@@ -92,6 +92,7 @@
     { keys: ['comm'], line: '  comm [-123] <ファイル> <ファイル>  2つのファイルを行単位で比べる（comm notes.md version.js）' },
     { keys: ['diff'], line: '  diff [-u] <ファイル> <ファイル>  2つのファイルのちがいを出す（diff notes.md version.js）' },
     { keys: ['cmp'], line: '  cmp [-l] <ファイル> <ファイル>  2つのファイルをバイト単位で比べる（cmp notes.md version.js）' },
+    { keys: ['tr'], line: '  tr [-ds] <文字> [<文字>] <ファイル>  文字を置き換える／消す／重なりを1つにする（tr a-z A-Z notes.md）' },
     { keys: ['open'], line: '  open <ページ>   ページを開く (top/about/works/log/notes/terminal/chess/mizuatsume/glass-break/drops)' },
     { keys: ['tab'], line: '  tab list        カスタムタブ一覧' },
     { keys: ['tab'], line: '  tab rm <名前>   カスタムタブを消す' },
@@ -1124,6 +1125,106 @@
         }, function () { print('そのファイルは読めない: ' + p.path, 'dim'); });
       }
       next();
+    },
+    // tr: ファイルの文字を置き換える／消す／重なりを1つにする（本物のシェルと同じ書き方。
+    // 本物は標準入力から読むけど、ここでは他のコマンドと同じく最後にファイル名を付ける）。
+    // tr a-z A-Z notes.md なら小文字を大文字に、tr -d 0-9 notes.md なら数字を消す、
+    // tr -s [:space:] notes.md なら空白の重なりを1つにする（引用符は付けても付けなくてもよい）。
+    // 文字の集まりは a-z のような範囲と [:upper:] みたいなクラス、\n や \t の書き方が使える。
+    // 置き換え先が短いときは最後の文字で埋める（本物の tr と同じ）。-s を置き換えと
+    // 一緒に付けると、置き換えたあとで置き換え先の文字の重なりを1つにする。
+    // 場所は今いる場所からの相対パスで、/ で始まればトップから。読めるのは ls に
+    // 出るサイト内のファイルだけ。
+    tr: function (args) {
+      var usage = '使い方: tr [-ds] <文字> [<文字>] <ファイル>（例: tr a-z A-Z notes.md / tr -d 0-9 notes.md / tr -s [:space:] notes.md）';
+      var del = false, squeeze = false, pos = [];
+      for (var i = 0; i < args.length; i++) {
+        var a = args[i];
+        if (/^-[ds]+$/.test(a)) {
+          if (a.indexOf('d') !== -1) del = true;
+          if (a.indexOf('s') !== -1) squeeze = true;
+        } else if (a.length > 1 && a[0] === '-') { print(usage, 'dim'); return; }
+        else pos.push(a);
+      }
+      // 最後がファイルで、その前が文字の集まり（1つか2つ）。
+      if (pos.length < 2 || pos.length > 3) { print(usage, 'dim'); return; }
+      var sets = pos.slice(0, pos.length - 1), file = pos[pos.length - 1];
+      if (sets.length === 1 && !del && !squeeze) { print(usage, 'dim'); return; }
+      if (sets.length === 2 && del) { print(usage, 'dim'); return; }
+      // 引用符で囲んで打ってもよいように、外側の引用符だけ外す。
+      function unquote(s) {
+        if (s.length >= 2 && ((s[0] === "'" && s[s.length - 1] === "'") || (s[0] === '"' && s[s.length - 1] === '"'))) return s.slice(1, -1);
+        return s;
+      }
+      // 文字の集まりを1文字ずつの配列に広げる。範囲が逆さまだったら null。
+      function expandSet(s) {
+        var classes = {
+          upper: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', lower: 'abcdefghijklmnopqrstuvwxyz',
+          digit: '0123456789', alpha: 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz',
+          alnum: 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789',
+          space: ' \t\n\r'
+        };
+        var chars = Array.from(s), out2 = [];
+        for (var k = 0; k < chars.length; k++) {
+          var c = chars[k];
+          if (c === '[' && chars[k + 1] === ':') {
+            var rest = chars.slice(k + 2).join('');
+            var m = rest.match(/^([a-z]+):\]/);
+            if (m && classes[m[1]] !== undefined) {
+              Array.from(classes[m[1]]).forEach(function (ch) { out2.push(ch); });
+              k += 2 + m[0].length - 1;
+              continue;
+            }
+          }
+          if (c === '\\' && k + 1 < chars.length) {
+            var esc = chars[++k];
+            c = esc === 'n' ? '\n' : esc === 't' ? '\t' : esc === 'r' ? '\r' : esc;
+          }
+          // x-y の範囲（- が先頭や末尾にあるときはただの -）。
+          if (chars[k + 1] === '-' && k + 2 < chars.length) {
+            var to = chars[k + 2];
+            if (to === '\\' && k + 3 < chars.length) {
+              var esc2 = chars[k + 3];
+              to = esc2 === 'n' ? '\n' : esc2 === 't' ? '\t' : esc2 === 'r' ? '\r' : esc2;
+              k += 1;
+            }
+            var fromCp = c.codePointAt(0), toCp = to.codePointAt(0);
+            if (fromCp > toCp) return null;
+            for (var cp = fromCp; cp <= toCp; cp++) out2.push(String.fromCodePoint(cp));
+            k += 2;
+            continue;
+          }
+          out2.push(c);
+        }
+        return out2;
+      }
+      var set1 = expandSet(unquote(sets[0]));
+      var set2 = sets.length === 2 ? expandSet(unquote(sets[1])) : null;
+      if (!set1 || !set1.length || (sets.length === 2 && (!set2 || !set2.length))) { print(usage, 'dim'); return; }
+      var path = resolvePath(file);
+      if (!isSiteFile(path)) { print('そのファイルはない: ' + file + ' — ls で場所を確かめて', 'dim'); return; }
+      if (typeof fetch !== 'function') { print('この環境ではファイルが読めない（' + path + ' を開いてみて）', 'dim'); return; }
+      var url = ROOT + (path.indexOf('works/') === 0 ? '../' : '') + path;
+      fetch(url).then(function (r) { return r.text(); }).then(function (text) {
+        var map = {}, delSet = {};
+        if (del) set1.forEach(function (ch) { delSet[ch] = true; });
+        else if (set2) {
+          for (var k = 0; k < set1.length; k++) map[set1[k]] = set2[Math.min(k, set2.length - 1)];
+        }
+        var squeezeSet = {};
+        if (squeeze) (set2 || set1).forEach(function (ch) { squeezeSet[ch] = true; });
+        var result = [], prev = null;
+        Array.from(text).forEach(function (ch) {
+          if (delSet[ch]) return;
+          var c = map[ch] !== undefined ? map[ch] : ch;
+          if (squeeze && squeezeSet[c] && c === prev) return;
+          result.push(c);
+          prev = c;
+        });
+        var lines = result.join('').split('\n');
+        if (lines.length && lines[lines.length - 1] === '') lines.pop();
+        lines.forEach(function (line) { print(line); });
+      }, function () { print('そのファイルは読めない: ' + path, 'dim'); });
     },
     clear: function () { out.textContent = ''; },
     exit: function () { print('またね。トップに戻る。', 'dim'); setTimeout(function () { location.href = ROOT + 'index.html'; }, 600); },

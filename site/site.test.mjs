@@ -1552,6 +1552,66 @@ try {
   check('terminal: which cmp は組み込みコマンド', outText().includes('cmp: 組み込みコマンド'), outText());
   tin.value = 'help cmp'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
   check('terminal: help cmp は cmp の使い方だけ出す', outText().includes('cmp [-l]'), outText());
+
+  // tr: 文字を置き換える／消す／重なりを1つにする（範囲・クラス・引用符）
+  tin.value = 'help'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: help に tr がある', outText().includes('tr [-ds]'), outText());
+  tsandbox.fetch = cannedFetch('abc xyz\nKinako 123\n', 'x\n');
+  before = tout.children.length;
+  tin.value = 'tr a-z A-Z notes.md'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: tr a-z A-Z は小文字を大文字にする', newOut(before).includes('ABC XYZ\nKINAKO 123'), newOut(before));
+  before = tout.children.length;
+  tin.value = "tr 'a-z' 'A-Z' notes.md"; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: tr は引用符付きでも同じ', newOut(before).includes('ABC XYZ'), newOut(before));
+  before = tout.children.length;
+  tin.value = 'tr [:lower:] [:upper:] notes.md'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: tr はクラスでも置き換える', newOut(before).includes('ABC XYZ\nKINAKO 123'), newOut(before));
+  before = tout.children.length;
+  tin.value = 'tr -d 0-9 notes.md'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: tr -d 0-9 は数字を消す', newOut(before).includes('abc xyz\nKinako '), newOut(before));
+  tsandbox.fetch = cannedFetch('a  b   c\n\n\nd\n', 'x\n');
+  before = tout.children.length;
+  tin.value = 'tr -s [:space:] notes.md'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: tr -s [:space:] は空白と空行の重なりを1つにする', newOut(before).includes('a b c\nd'), newOut(before));
+  tsandbox.fetch = cannedFetch('aaabbb\n', 'x\n');
+  before = tout.children.length;
+  tin.value = 'tr -s a-b x notes.md'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  // aaabbb は全部 x になってから重なりが1つに潰れるので、x 1文字だけ出る
+  check('terminal: tr -s は置き換えたあと重なりを1つにする', newOut(before).endsWith('\nx'), newOut(before));
+  tsandbox.fetch = cannedFetch('abcde\n', 'x\n');
+  before = tout.children.length;
+  tin.value = 'tr a-e xy notes.md'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: tr は置き換え先が短いと最後の文字で埋める', newOut(before).includes('xyyyy'), newOut(before));
+  tsandbox.fetch = cannedFetch('しずく しずく\n', 'x\n');
+  before = tout.children.length;
+  tin.value = 'tr しずく すい notes.md'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: tr は日本語も置き換える', newOut(before).includes('すいい すいい'), newOut(before));
+  tsandbox.fetch = function (url) { return stubFetch('ok', url); };
+  tin.value = 'cd works'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  before = tout.children.length;
+  tin.value = 'tr a-z A-Z chess.html'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: cd したあと tr a-z A-Z chess.html は移動先のファイルを出す', newOut(before).includes('<!DOCTYPE HTML>'), newOut(before).slice(0, 200));
+  tin.value = 'cd'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  tin.value = 'tr a-z A-Z hogehoge'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: tr hogehoge はないファイルの案内', outText().includes('そのファイルはない: hogehoge'), outText());
+  tin.value = 'tr a-z notes.md'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: tr は文字が1つで -d も -s もないと使い方の案内', outText().includes('使い方: tr'), outText());
+  tin.value = 'tr'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: tr は引数なしだと使い方の案内', outText().includes('使い方: tr'), outText());
+  tin.value = 'tr -d a b notes.md'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: tr -d は文字が2つだと使い方の案内', outText().includes('使い方: tr'), outText());
+  tin.value = 'tr z-a A-Z notes.md'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: tr は範囲が逆さまだと使い方の案内', outText().includes('使い方: tr'), outText());
+  tin.value = 'tr -x a b notes.md'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: tr -x だと使い方の案内', outText().includes('使い方: tr'), outText());
+  tsandbox.fetch = function () { return stubFetch('fail'); };
+  tin.value = 'tr a-z A-Z notes.md'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: tr の fetch 失敗は案内', outText().includes('そのファイルは読めない: notes.md'), outText());
+  tsandbox.fetch = function (url) { return stubFetch('ok', url); };
+  tin.value = 'which tr'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: which tr は組み込みコマンド', outText().includes('tr: 組み込みコマンド'), outText());
+  tin.value = 'help tr'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: help tr は tr の使い方だけ出す', outText().includes('tr [-ds]'), outText());
 } catch (e) {
   check('terminal.js: スタブ動作確認', false, String(e && e.stack || e));
 }
