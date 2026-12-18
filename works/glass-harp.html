@@ -33,6 +33,8 @@
   #msg { margin-top: 14px; font-size: 14px; min-height: 20px; text-align: center; padding: 0 16px; }
   .row { display: flex; gap: 12px; margin-top: 10px; }
   button { font-size: 15px; padding: 8px 20px; border-radius: 999px; border: none; background: #7fd4ff; color: #0e2233; cursor: pointer; }
+  button:disabled { opacity: 0.35; cursor: default; }
+  #recmsg { margin-top: 12px; font-size: 13px; min-height: 18px; text-align: center; padding: 0 16px; color: #a8d8f0; }
   .hidden { display: none; }
   .back { color: #7fd4ff; font-size: 13px; margin-top: 16px; }
 </style>
@@ -48,6 +50,12 @@
   <button id="drop" type="button">しずくを落とす</button>
   <button id="drink" class="hidden" type="button">のみほす</button>
 </div>
+<div class="row">
+  <button id="rec" type="button">演奏を録る</button>
+  <button id="play" type="button" disabled>再生</button>
+  <button id="clear" type="button" disabled>消す</button>
+</div>
+<div id="recmsg"></div>
 <a class="back" href="../site/works.html">ゲーム一覧に戻る →</a>
 <script src="glass-harp.js"></script>
 </body>
