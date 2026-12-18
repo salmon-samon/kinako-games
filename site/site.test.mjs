@@ -1992,6 +1992,86 @@ try {
   check('drops: vm ロジック確認', false, String(e && e.stack || e));
 }
 
+// ===== 12: グラスハープ（v1.7.0.0） =====
+const harpHtmlPath = resolve(worksDir, 'glass-harp.html');
+const harpJsPath = resolve(worksDir, 'glass-harp.js');
+check('harp: works/glass-harp.html が存在', existsSync(harpHtmlPath));
+check('harp: works/glass-harp.js が存在', existsSync(harpJsPath));
+check('harp: works.html にグラスハープの行がある', worksHtml.includes('../works/glass-harp.html') && worksHtml.includes('きなこのグラスハープ'));
+if (existsSync(harpHtmlPath)) {
+  const hhtml = readFileSync(harpHtmlPath, 'utf8');
+  check('harp: glass-harp.html にインラインstyle無し', !hhtml.includes('style="'));
+  check('harp: glass-harp.html が glass-harp.js を読む', hhtml.includes('src="glass-harp.js"'));
+  check('harp: glass-harp.html にグラス・水位・音名・ボタンがある', hhtml.includes('id="cup"') && hhtml.includes('id="water"') && hhtml.includes('id="count"') && hhtml.includes('id="note"') && hhtml.includes('id="freq"') && hhtml.includes('id="drop"') && hhtml.includes('id="drink"'));
+  check('harp: glass-harp.html にゲーム一覧への戻り先がある', hhtml.includes('../site/works.html'));
+}
+try {
+  execFileSync(process.execPath, ['--check', harpJsPath], { stdio: 'pipe' });
+  check('harp: glass-harp.js 構文チェック', true);
+} catch (e) {
+  check('harp: glass-harp.js 構文チェック', false, String(e.stderr || e.message));
+}
+// glass-harp.js を vm で動かす：音程の計算（純粋な関数）と、DOM スタブでの共有・発音
+try {
+  const hsb = {};
+  vm.createContext(hsb);
+  vm.runInContext(readFileSync(harpJsPath, 'utf8'), hsb, { filename: 'glass-harp.js' });
+  const H = hsb.GlassHarp;
+  check('harp: GlassHarp が読める', !!H && H.MAX_DROPS === 30);
+  check('harp: 0滴は A5・880Hz', H.noteNameFor(0) === 'A5' && Math.abs(H.freqFor(0) - 880) < 1e-9, `note=${H.noteNameFor(0)} freq=${H.freqFor(0)}`);
+  check('harp: 12滴は A4・440Hz（1オクターブ下）', H.noteNameFor(12) === 'A4' && Math.abs(H.freqFor(12) - 440) < 1e-9, `note=${H.noteNameFor(12)} freq=${H.freqFor(12)}`);
+  check('harp: 24滴は A3・220Hz', H.noteNameFor(24) === 'A3' && Math.abs(H.freqFor(24) - 220) < 1e-9, `note=${H.noteNameFor(24)} freq=${H.freqFor(24)}`);
+  check('harp: 30滴は D#3', H.noteNameFor(30) === 'D#3', `note=${H.noteNameFor(30)}`);
+  let decreasing = true;
+  for (let d = 1; d <= 30; d++) if (!(H.freqFor(d) < H.freqFor(d - 1))) decreasing = false;
+  check('harp: しずくが増えるほど音は低くなる', decreasing);
+  check('harp: 範囲外は 0〜30 に収める', H.clampDrops(-5) === 0 && H.clampDrops(99) === 30 && H.clampDrops('abc') === 0 && H.clampDrops(undefined) === 0 && H.freqFor(99) === H.freqFor(30));
+  const harpJs = readFileSync(harpJsPath, 'utf8');
+  check('harp: トップのグラスと同じ保存キーを使う', harpJs.includes('kinako-drops') && harpJs.includes('kinako-drops-total'));
+  check('harp: WebAudio で鳴らす', harpJs.includes('AudioContext') && harpJs.includes('createOscillator'));
+  // DOM スタブ：12滴から始めて、叩くと 440Hz が鳴り、落とすと共有の数が増える
+  const els = {};
+  for (const id of ['cup', 'water', 'count', 'note', 'freq', 'msg', 'drop', 'drink']) {
+    els[id] = {
+      style: {}, textContent: '', handlers: {},
+      classList: { add() {}, remove() {}, toggle() {} },
+      addEventListener(ev, fn) { this.handlers[ev] = fn; }
+    };
+  }
+  const hstore = new Map([['kinako-drops', '12'], ['kinako-drops-total', '40']]);
+  const oscs = [];
+  class FakeAudioContext {
+    constructor() { this.currentTime = 0; this.state = 'running'; this.destination = {}; }
+    createGain() {
+      return { gain: { value: 0, setValueAtTime() {}, exponentialRampToValueAtTime() {} }, connect() {} };
+    }
+    createOscillator() {
+      const osc = { type: '', frequency: { value: 0 }, connect() {}, start() {}, stop() {} };
+      oscs.push(osc);
+      return osc;
+    }
+    resume() {}
+  }
+  const dsb2 = {
+    document: { getElementById: id => els[id] },
+    localStorage: {
+      getItem: k => (hstore.has(k) ? hstore.get(k) : null),
+      setItem: (k, v) => hstore.set(k, String(v))
+    },
+    AudioContext: FakeAudioContext,
+    setTimeout: () => 0
+  };
+  vm.createContext(dsb2);
+  vm.runInContext(harpJs, dsb2, { filename: 'glass-harp.js' });
+  check('harp: 共有の水位（12滴）から始まる', String(els.count.textContent) === '12' && els.note.textContent === 'A4' && els.water.style.height === '40%', `count=${els.count.textContent} note=${els.note.textContent} height=${els.water.style.height}`);
+  els.cup.handlers.click();
+  check('harp: 叩くと水位の音程（440Hz）で鳴る', oscs.length > 0 && Math.abs(oscs[0].frequency.value - 440) < 1e-9, `freq=${oscs[0] && oscs[0].frequency.value}`);
+  els.drop.handlers.click();
+  check('harp: しずくを落とすと共有の数が増える', hstore.get('kinako-drops') === '13' && hstore.get('kinako-drops-total') === '41' && String(els.count.textContent) === '13', `drops=${hstore.get('kinako-drops')} total=${hstore.get('kinako-drops-total')}`);
+} catch (e) {
+  check('harp: vm ロジック確認', false, String(e && e.stack || e));
+}
+
 // ===== サマリ =====
 console.log(`site.test: ${passed + failed}件中 ${passed}件 OK / ${failed}件 FAIL`);
 if (failed) { console.error(failed + '件失敗'); process.exit(1); }

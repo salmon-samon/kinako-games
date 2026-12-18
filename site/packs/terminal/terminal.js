@@ -109,7 +109,7 @@
   // ディレクトリは末尾に / を付ける（本物の ls -F と同じ書き方）。
   var SITE_TREE = {
     '': ['CHANGELOG.md', 'about.html', 'build-notes.mjs', 'build-site.mjs', 'glass.js', 'index.html', 'log.html', 'md.js', 'md.test.mjs', 'notes.html', 'notes.md', 'packs/', 'site.config.mjs', 'site.test.mjs', 'style.css', 'version.js', 'works/', 'works.html'],
-    works: ['chess-engine.js', 'chess-worker.js', 'chess.html', 'chess.js', 'drops-term/', 'drops.html', 'drops.js', 'glass-break.html', 'mizuatsume.html'],
+    works: ['chess-engine.js', 'chess-worker.js', 'chess.html', 'chess.js', 'drops-term/', 'drops.html', 'drops.js', 'glass-break.html', 'glass-harp.html', 'glass-harp.js', 'mizuatsume.html'],
     'works/drops-term': ['main.rs'],
     packs: ['terminal/'],
     'packs/terminal': ['README.md', 'new-tab.css', 'new-tab.js', 'pack.json', 'terminal.css', 'terminal.html', 'terminal.js', 'viewer.html', 'viewer.js']
