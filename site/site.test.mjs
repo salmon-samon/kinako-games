@@ -2040,6 +2040,15 @@ try {
   for (let i = 0; i < H.MAX_RECORD + 5; i++) full = H.recordNote(full, 0, i * 100);
   check('harp: 録音は64音まで', full.length === 64 && H.MAX_RECORD === 64);
   check('harp: 空・壊れた録音の再生計画は空', H.playbackPlan([]).length === 0 && H.playbackPlan(null).length === 0 && H.recordLabel(null) === '');
+  // 録音の保存（v1.7.2.0）
+  const savedText = H.serializeRecord(rec);
+  const restored = H.parseRecord(savedText);
+  check('harp: 録音は保存して読み戻せる（時刻は最初の音が0）', restored.length === 3 && restored[0].at === 0 && restored[1].at === 400 && restored[2].at === 8000 && H.recordLabel(restored) === 'A4 → G#4 → A4', savedText);
+  check('harp: 空の録音の保存文字列は空', H.serializeRecord([]) === '' && H.serializeRecord(null) === '');
+  check('harp: 壊れた保存は空の録音になる', H.parseRecord('not json').length === 0 && H.parseRecord('{"a":1}').length === 0 && H.parseRecord(null).length === 0 && H.parseRecord('').length === 0);
+  const messy = H.parseRecord('[{"drops":99,"at":500},{"drops":-2,"at":100},42,{"drops":12,"at":700}]');
+  check('harp: 保存の読み戻しは範囲外を収め時刻を戻さない', messy.length === 3 && messy[0].drops === 30 && messy[1].drops === 0 && messy[1].at === 500 && messy[2].drops === 12, JSON.stringify(messy));
+  check('harp: 保存の読み戻しも64音まで', H.parseRecord(H.serializeRecord(full.concat(full))).length === 64);
   const harpJs = readFileSync(harpJsPath, 'utf8');
   check('harp: トップのグラスと同じ保存キーを使う', harpJs.includes('kinako-drops') && harpJs.includes('kinako-drops-total'));
   check('harp: WebAudio で鳴らす', harpJs.includes('AudioContext') && harpJs.includes('createOscillator'));
@@ -2070,7 +2079,8 @@ try {
     document: { getElementById: id => els[id] },
     localStorage: {
       getItem: k => (hstore.has(k) ? hstore.get(k) : null),
-      setItem: (k, v) => hstore.set(k, String(v))
+      setItem: (k, v) => hstore.set(k, String(v)),
+      removeItem: k => hstore.delete(k)
     },
     AudioContext: FakeAudioContext,
     setTimeout: (fn, ms) => { timers.push({ fn, ms }); return timers.length; },
@@ -2091,14 +2101,40 @@ try {
   els.drop.handlers.click();
   els.rec.handlers.click();
   check('harp: 録音すると音名の並びが出て再生できる', els.recmsg.textContent.includes('2音') && els.play.disabled === false && els.clear.disabled === false, els.recmsg.textContent);
+  check('harp: 録音は保存される', H.parseRecord(hstore.get('kinako-harp-recording')).length === 2 && els.recmsg.textContent.includes('保存済み'), hstore.get('kinako-harp-recording'));
   const oscsBefore = oscs.length;
   timers.length = 0;
   els.play.handlers.click();
   const playTimers = timers.filter(t => t.ms !== 600);
   playTimers.forEach(t => t.fn());
   check('harp: 再生で録れた2音が順に鳴る（水位は変えない）', oscs.length === oscsBefore + 8 && Math.abs(oscs[oscsBefore].frequency.value - H.freqFor(13)) < 1e-9 && Math.abs(oscs[oscsBefore + 4].frequency.value - H.freqFor(14)) < 1e-9 && hstore.get('kinako-drops') === '14', `freq=${oscs[oscsBefore] && oscs[oscsBefore].frequency.value} drops=${hstore.get('kinako-drops')}`);
+  // 開き直し：保存済みの録音が最初から再生できる状態で戻る
+  const els2 = {};
+  for (const id of ['cup', 'water', 'count', 'note', 'freq', 'msg', 'drop', 'drink', 'rec', 'play', 'clear', 'recmsg']) {
+    els2[id] = {
+      style: {}, textContent: '', handlers: {},
+      classList: { add() {}, remove() {}, toggle() {} },
+      addEventListener(ev, fn) { this.handlers[ev] = fn; }
+    };
+  }
+  const hstore2 = new Map([['kinako-drops', '12'], ['kinako-harp-recording', savedText]]);
+  const dsb3 = {
+    document: { getElementById: id => els2[id] },
+    localStorage: {
+      getItem: k => (hstore2.has(k) ? hstore2.get(k) : null),
+      setItem: (k, v) => hstore2.set(k, String(v)),
+      removeItem: k => hstore2.delete(k)
+    },
+    AudioContext: FakeAudioContext,
+    setTimeout: (fn, ms) => timers.length + 1,
+    clearTimeout: () => {}
+  };
+  vm.createContext(dsb3);
+  vm.runInContext(harpJs, dsb3, { filename: 'glass-harp.js' });
+  check('harp: 開き直すと保存済みの録音が戻る', els2.play.disabled === false && els2.recmsg.textContent.includes('3音') && els2.recmsg.textContent.includes('A4 → G#4 → A4'), els2.recmsg.textContent);
   els.clear.handlers.click();
   check('harp: 消すと録音が空になる', els.play.disabled === true && els.recmsg.textContent.includes('演奏を録る'), els.recmsg.textContent);
+  check('harp: 消すと保存も消える', !hstore.has('kinako-harp-recording'));
 } catch (e) {
   check('harp: vm ロジック確認', false, String(e && e.stack || e));
 }

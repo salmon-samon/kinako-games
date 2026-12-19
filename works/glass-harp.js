@@ -1,4 +1,4 @@
-// きなこのグラスハープ（v1.7.1.0で演奏の録音・再生を追加）
+// きなこのグラスハープ（v1.7.1.0で演奏の録音・再生、v1.7.2.0で録音の保存を追加）
 // グラスを叩くと、水位で音程が変わって鳴る音の作品。
 // 水位はトップのグラスと同じ localStorage（kinako-drops、0〜30滴）を共有する。
 // しずくを1滴落とすごとに半音ずつ低くなる：0滴で A5（880Hz）、
@@ -64,6 +64,31 @@ var GlassHarp = (function () {
     return list.filter(function (n) { return n && typeof n === 'object'; })
       .map(function (n) { return noteNameFor(n.drops); }).join(' → ');
   }
+  // ---- 録音の保存（v1.7.2.0）----
+  // localStorage に置くための文字列化／読み戻し。時刻は最初の音を 0 とした
+  // 相対値で持つ（絶対時刻は再生に要らない）。読み戻しでは壊れた値を捨て、
+  // 水位は 0〜30 に収め、時刻は戻らないようにそろえ、64音までにする。
+  function serializeRecord(list) {
+    if (!Array.isArray(list) || !list.length) return '';
+    var notes = list.filter(function (n) { return n && typeof n === 'object'; })
+      .slice(0, MAX_RECORD);
+    if (!notes.length) return '';
+    var base = validAt(notes[0].at);
+    return JSON.stringify(notes.map(function (n) {
+      return { drops: clampDrops(n.drops), at: Math.max(0, validAt(n.at) - base) };
+    }));
+  }
+  function parseRecord(text) {
+    var data;
+    try { data = JSON.parse(text); } catch (e) { return []; }
+    if (!Array.isArray(data)) return [];
+    var out = [];
+    data.forEach(function (n) {
+      if (!n || typeof n !== 'object') return;
+      out = recordNote(out, n.drops, n.at);
+    });
+    return out;
+  }
   return {
     MAX_DROPS: MAX_DROPS,
     MAX_RECORD: MAX_RECORD,
@@ -74,7 +99,9 @@ var GlassHarp = (function () {
     noteNameFor: noteNameFor,
     recordNote: recordNote,
     playbackPlan: playbackPlan,
-    recordLabel: recordLabel
+    recordLabel: recordLabel,
+    serializeRecord: serializeRecord,
+    parseRecord: parseRecord
   };
 })();
 
@@ -132,9 +159,20 @@ if (typeof document !== 'undefined') {
       return audioCtx;
     }
     // ---- 演奏の録音・再生の状態 ----
+    // 録音は localStorage に保存して、開き直しても再生できる（v1.7.2.0）。
+    var REC_KEY = 'kinako-harp-recording';
     var recording = false;
     var recorded = [];
+    try { recorded = GlassHarp.parseRecord(localStorage.getItem(REC_KEY)); }
+    catch (e) { recorded = []; }
     var playTimers = [];
+    function persistRecord() {
+      try {
+        var text = GlassHarp.serializeRecord(recorded);
+        if (text) localStorage.setItem(REC_KEY, text);
+        else localStorage.removeItem(REC_KEY);
+      } catch (e) {}
+    }
     function renderRec() {
       recBtn.textContent = recording ? '録音を止める' : '演奏を録る';
       playBtn.disabled = recording || recorded.length === 0;
@@ -143,7 +181,7 @@ if (typeof document !== 'undefined') {
         recMsgEl.textContent = '録音中… ' + recorded.length + '音' +
           (recorded.length ? '（' + GlassHarp.recordLabel(recorded) + '）' : '。グラスを叩いてね');
       } else if (recorded.length) {
-        recMsgEl.textContent = '録れた演奏 ' + recorded.length + '音：' + GlassHarp.recordLabel(recorded);
+        recMsgEl.textContent = '録れた演奏 ' + recorded.length + '音（保存済み）：' + GlassHarp.recordLabel(recorded);
       } else {
         recMsgEl.textContent = '「演奏を録る」を押してから叩くと、音の並びと間隔を覚える。';
       }
@@ -159,6 +197,7 @@ if (typeof document !== 'undefined') {
       if (recording && !isPlayback) {
         recorded = GlassHarp.recordNote(recorded, ringDrops, Date.now());
         if (recorded.length >= GlassHarp.MAX_RECORD) recording = false;
+        persistRecord();
         renderRec();
       }
       var ctx = ensureAudio();
@@ -197,8 +236,8 @@ if (typeof document !== 'undefined') {
       ring();
     }
     recBtn.addEventListener('click', function () {
-      if (recording) { recording = false; }
-      else { stopPlayback(); recorded = []; recording = true; }
+      if (recording) { recording = false; persistRecord(); }
+      else { stopPlayback(); recorded = []; recording = true; persistRecord(); }
       renderRec();
     });
     playBtn.addEventListener('click', function () {
@@ -220,6 +259,7 @@ if (typeof document !== 'undefined') {
     clearBtn.addEventListener('click', function () {
       stopPlayback();
       recorded = [];
+      persistRecord();
       renderRec();
     });
     cup.addEventListener('click', function () { ring(); });
