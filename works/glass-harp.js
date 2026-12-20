@@ -1,4 +1,5 @@
-// きなこのグラスハープ（v1.7.1.0で演奏の録音・再生、v1.7.2.0で録音の保存を追加）
+// きなこのグラスハープ（v1.7.1.0で演奏の録音・再生、v1.7.2.0で録音の保存、
+// v1.7.3.0でお手本の曲を追加）
 // グラスを叩くと、水位で音程が変わって鳴る音の作品。
 // 水位はトップのグラスと同じ localStorage（kinako-drops、0〜30滴）を共有する。
 // しずくを1滴落とすごとに半音ずつ低くなる：0滴で A5（880Hz）、
@@ -89,6 +90,38 @@ var GlassHarp = (function () {
     });
     return out;
   }
+  // ---- お手本の曲（v1.7.3.0）----
+  // 曲は「何滴の音か」と「何拍か」の並びで持つ。演奏中は水位の表示を
+  // 音に合わせて動かすが、本当の水位（トップのグラスと共有）は変えない。
+  // きらきら星：ド=C5(9滴) レ=D5(7) ミ=E5(5) ファ=F5(4) ソ=G5(2) ラ=A5(0)。
+  var SONGS = [{
+    title: 'きらきら星',
+    beatMs: 480,
+    notes: [
+      [9, 1], [9, 1], [2, 1], [2, 1], [0, 1], [0, 1], [2, 2],
+      [4, 1], [4, 1], [5, 1], [5, 1], [7, 1], [7, 1], [9, 2],
+      [2, 1], [2, 1], [4, 1], [4, 1], [5, 1], [5, 1], [7, 2],
+      [2, 1], [2, 1], [4, 1], [4, 1], [5, 1], [5, 1], [7, 2],
+      [9, 1], [9, 1], [2, 1], [2, 1], [0, 1], [0, 1], [2, 2],
+      [4, 1], [4, 1], [5, 1], [5, 1], [7, 1], [7, 1], [9, 2]
+    ]
+  }];
+  // 曲の段取り：playbackPlan と同じ形（{delayMs, drops}）に直す。
+  // 壊れた曲・音は捨てる。拍が読めない音は1拍扱い。
+  function songPlan(song) {
+    if (!song || !Array.isArray(song.notes)) return [];
+    var beatMs = +song.beatMs;
+    if (isNaN(beatMs) || beatMs <= 0) beatMs = 480;
+    var plan = [], delay = 0;
+    song.notes.forEach(function (n) {
+      if (!Array.isArray(n)) return;
+      var beats = +n[1];
+      if (isNaN(beats) || beats <= 0) beats = 1;
+      plan.push({ delayMs: delay, drops: clampDrops(n[0]) });
+      delay += beats * beatMs;
+    });
+    return plan;
+  }
   return {
     MAX_DROPS: MAX_DROPS,
     MAX_RECORD: MAX_RECORD,
@@ -101,7 +134,9 @@ var GlassHarp = (function () {
     playbackPlan: playbackPlan,
     recordLabel: recordLabel,
     serializeRecord: serializeRecord,
-    parseRecord: parseRecord
+    parseRecord: parseRecord,
+    SONGS: SONGS,
+    songPlan: songPlan
   };
 })();
 
@@ -119,6 +154,7 @@ if (typeof document !== 'undefined') {
     var recBtn = document.getElementById('rec');
     var playBtn = document.getElementById('play');
     var clearBtn = document.getElementById('clear');
+    var songBtn = document.getElementById('song');
     var recMsgEl = document.getElementById('recmsg');
     // 水位はトップのグラスと共有する（site/glass.js と同じキー）。
     var DROPS_KEY = 'kinako-drops', TOTAL_KEY = 'kinako-drops-total';
@@ -177,6 +213,7 @@ if (typeof document !== 'undefined') {
       recBtn.textContent = recording ? '録音を止める' : '演奏を録る';
       playBtn.disabled = recording || recorded.length === 0;
       clearBtn.disabled = recording || recorded.length === 0;
+      songBtn.disabled = recording;
       if (recording) {
         recMsgEl.textContent = '録音中… ' + recorded.length + '音' +
           (recorded.length ? '（' + GlassHarp.recordLabel(recorded) + '）' : '。グラスを叩いてね');
@@ -189,6 +226,42 @@ if (typeof document !== 'undefined') {
     function stopPlayback() {
       playTimers.forEach(function (t) { clearTimeout(t); });
       playTimers = [];
+    }
+    // ---- お手本の曲（v1.7.3.0）----
+    // 演奏中は水位の表示だけを音に合わせて動かす。本当の水位は変えず、
+    // 終わったら render() で元の水位の表示に戻す。
+    var songTimers = [];
+    var songPlaying = false;
+    function showLevel(atDrops) {
+      water.style.height = (atDrops / GlassHarp.MAX_DROPS * 100) + '%';
+      countEl.textContent = atDrops;
+      noteEl.textContent = GlassHarp.noteNameFor(atDrops);
+      freqEl.textContent = Math.round(GlassHarp.freqFor(atDrops));
+    }
+    function stopSong() {
+      songTimers.forEach(function (t) { clearTimeout(t); });
+      songTimers = [];
+      if (!songPlaying) return;
+      songPlaying = false;
+      songBtn.textContent = 'お手本を聴く';
+      render();
+    }
+    function startSong() {
+      var song = GlassHarp.SONGS[0];
+      var plan = GlassHarp.songPlan(song);
+      if (!plan.length || recording) return;
+      stopPlayback();
+      songPlaying = true;
+      songBtn.textContent = 'お手本を止める';
+      msgEl.textContent = 'お手本：' + song.title + '♪ 水位が音に合わせて動く（本当の水位は変わらない）。';
+      plan.forEach(function (step) {
+        songTimers.push(setTimeout(function () {
+          showLevel(step.drops);
+          ring(step.drops, true);
+        }, step.delayMs));
+      });
+      var last = plan[plan.length - 1];
+      songTimers.push(setTimeout(stopSong, last.delayMs + song.beatMs * 2));
     }
     // グラスを叩いた音：基音＋倍音を重ねて、長く減衰させる。
     // atDrops を渡すとその水位の音程で鳴る（再生用。水位そのものは変えない）。
@@ -237,13 +310,14 @@ if (typeof document !== 'undefined') {
     }
     recBtn.addEventListener('click', function () {
       if (recording) { recording = false; persistRecord(); }
-      else { stopPlayback(); recorded = []; recording = true; persistRecord(); }
+      else { stopPlayback(); stopSong(); recorded = []; recording = true; persistRecord(); }
       renderRec();
     });
     playBtn.addEventListener('click', function () {
       var plan = GlassHarp.playbackPlan(recorded);
       if (!plan.length || recording) return;
       stopPlayback();
+      stopSong();
       playBtn.disabled = true;
       plan.forEach(function (step, i) {
         playTimers.push(setTimeout(function () {
@@ -258,9 +332,14 @@ if (typeof document !== 'undefined') {
     });
     clearBtn.addEventListener('click', function () {
       stopPlayback();
+      stopSong();
       recorded = [];
       persistRecord();
       renderRec();
+    });
+    songBtn.addEventListener('click', function () {
+      if (songPlaying) stopSong();
+      else startSong();
     });
     cup.addEventListener('click', function () { ring(); });
     cup.addEventListener('keydown', function (e) {
