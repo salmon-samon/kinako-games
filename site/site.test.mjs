@@ -2003,6 +2003,7 @@ if (existsSync(harpHtmlPath)) {
   check('harp: glass-harp.html にインラインstyle無し', !hhtml.includes('style="'));
   check('harp: glass-harp.html が glass-harp.js を読む', hhtml.includes('src="glass-harp.js"'));
   check('harp: glass-harp.html にグラス・水位・音名・ボタンがある', hhtml.includes('id="cup"') && hhtml.includes('id="water"') && hhtml.includes('id="count"') && hhtml.includes('id="note"') && hhtml.includes('id="freq"') && hhtml.includes('id="drop"') && hhtml.includes('id="drink"') && hhtml.includes('id="rec"') && hhtml.includes('id="play"') && hhtml.includes('id="clear"') && hhtml.includes('id="song"') && hhtml.includes('id="recmsg"'));
+  check('harp: glass-harp.html にキーボード演奏の案内がある', hhtml.includes('id="keys"') && hhtml.includes('A S D F G H J K') && hhtml.includes('Z X C V B N M ,'));
   check('harp: glass-harp.html にゲーム一覧への戻り先がある', hhtml.includes('../site/works.html'));
 }
 try {
@@ -2056,6 +2057,10 @@ try {
   check('harp: お手本の頭はドドソソララソ（C5 C5 G5 G5 A5 A5 G5）', splan.slice(0, 7).map(s => H.noteNameFor(s.drops)).join(' ') === 'C5 C5 G5 G5 A5 A5 G5', splan.slice(0, 7).map(s => H.noteNameFor(s.drops)).join(' '));
   check('harp: お手本の段取りは拍どおり（2拍のソの次は960ms後・最後は46拍目）', splan[0].delayMs === 0 && splan[7].delayMs === splan[6].delayMs + 960 && splan[41].delayMs === 46 * song.beatMs, JSON.stringify([splan[6], splan[7], splan[41]]));
   check('harp: 壊れた曲の段取りは空・範囲外の音は収める', H.songPlan(null).length === 0 && H.songPlan({}).length === 0 && H.songPlan({ beatMs: 100, notes: [[99, 1], 'x', [-1, 0]] }).map(s => s.drops).join(',') === '30,0');
+  // キーボード演奏（v1.7.4.0）
+  check('harp: ホーム段 A〜K は A4〜A5 の音階', 'asdfghjk'.split('').map(k => H.noteNameFor(H.keyDrops(k))).join(' ') === 'A4 B4 C5 D5 E5 F5 G5 A5', 'asdfghjk'.split('').map(k => H.noteNameFor(H.keyDrops(k))).join(' '));
+  check('harp: 下段 Z〜, は A3〜A4 の音階', 'zxcvbnm,'.split('').map(k => H.noteNameFor(H.keyDrops(k))).join(' ') === 'A3 B3 C4 D4 E4 F4 G4 A4', 'zxcvbnm,'.split('').map(k => H.noteNameFor(H.keyDrops(k))).join(' '));
+  check('harp: キーは大文字でも同じ・対応しないキーは null', H.keyDrops('K') === 0 && H.keyDrops('A') === 12 && H.keyDrops('q') === null && H.keyDrops('Enter') === null && H.keyDrops('') === null && H.keyDrops(null) === null && H.keyDrops(65) === null);
   const harpJs = readFileSync(harpJsPath, 'utf8');
   check('harp: トップのグラスと同じ保存キーを使う', harpJs.includes('kinako-drops') && harpJs.includes('kinako-drops-total'));
   check('harp: WebAudio で鳴らす', harpJs.includes('AudioContext') && harpJs.includes('createOscillator'));
@@ -2082,8 +2087,9 @@ try {
     }
     resume() {}
   }
+  const docHandlers = {};
   const dsb2 = {
-    document: { getElementById: id => els[id] },
+    document: { getElementById: id => els[id], addEventListener(ev, fn) { docHandlers[ev] = fn; } },
     localStorage: {
       getItem: k => (hstore.has(k) ? hstore.get(k) : null),
       setItem: (k, v) => hstore.set(k, String(v)),
@@ -2126,7 +2132,7 @@ try {
   }
   const hstore2 = new Map([['kinako-drops', '12'], ['kinako-harp-recording', savedText]]);
   const dsb3 = {
-    document: { getElementById: id => els2[id] },
+    document: { getElementById: id => els2[id], addEventListener() {} },
     localStorage: {
       getItem: k => (hstore2.has(k) ? hstore2.get(k) : null),
       setItem: (k, v) => hstore2.set(k, String(v)),
@@ -2158,6 +2164,25 @@ try {
   timers.filter(t => t.ms !== 600).sort((a, b) => a.ms - b.ms)[0].fn();
   els.song.handlers.click();
   check('harp: お手本は途中で止めると水位表示が戻る', String(els.count.textContent) === '14' && els.song.textContent === 'お手本を聴く', `count=${els.count.textContent}`);
+  // キーボード演奏：K（A5）で鳴って表示だけ0滴に寄り、本当の水位は変わらない。少ししたら戻る
+  const oscsBeforeKey = oscs.length;
+  timers.length = 0;
+  docHandlers.keydown({ key: 'k', preventDefault() {} });
+  check('harp: キー K で A5（880Hz）が鳴り表示は0滴・本当の水位は変わらない', oscs.length === oscsBeforeKey + 4 && Math.abs(oscs[oscsBeforeKey].frequency.value - 880) < 1e-9 && String(els.count.textContent) === '0' && els.note.textContent === 'A5' && hstore.get('kinako-drops') === '14', `count=${els.count.textContent} note=${els.note.textContent} drops=${hstore.get('kinako-drops')}`);
+  timers.filter(t => t.ms === 1200).forEach(t => t.fn());
+  check('harp: キーボード演奏の表示は少ししたら本当の水位に戻る', String(els.count.textContent) === '14', `count=${els.count.textContent}`);
+  // 対応しないキー・押しっぱなし・修飾キー付きでは鳴らない
+  const oscsBeforeNoKey = oscs.length;
+  docHandlers.keydown({ key: 'q', preventDefault() {} });
+  docHandlers.keydown({ key: 'k', repeat: true, preventDefault() {} });
+  docHandlers.keydown({ key: 'k', ctrlKey: true, preventDefault() {} });
+  check('harp: 対応しないキー・押しっぱなし・Ctrl付きでは鳴らない', oscs.length === oscsBeforeNoKey, `oscs=${oscs.length - oscsBeforeNoKey}`);
+  // 録音中にキーボードで弾くとそのまま録れる（A = A4）
+  els.rec.handlers.click();
+  docHandlers.keydown({ key: 'a', preventDefault() {} });
+  docHandlers.keydown({ key: 'k', preventDefault() {} });
+  els.rec.handlers.click();
+  check('harp: キーボード演奏も録音できる', els.recmsg.textContent.includes('2音') && els.recmsg.textContent.includes('A4 → A5') && H.parseRecord(hstore.get('kinako-harp-recording')).length === 2, els.recmsg.textContent);
 } catch (e) {
   check('harp: vm ロジック確認', false, String(e && e.stack || e));
 }

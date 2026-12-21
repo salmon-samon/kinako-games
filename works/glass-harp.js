@@ -1,5 +1,5 @@
 // きなこのグラスハープ（v1.7.1.0で演奏の録音・再生、v1.7.2.0で録音の保存、
-// v1.7.3.0でお手本の曲を追加）
+// v1.7.3.0でお手本の曲、v1.7.4.0でキーボード演奏を追加）
 // グラスを叩くと、水位で音程が変わって鳴る音の作品。
 // 水位はトップのグラスと同じ localStorage（kinako-drops、0〜30滴）を共有する。
 // しずくを1滴落とすごとに半音ずつ低くなる：0滴で A5（880Hz）、
@@ -122,6 +122,21 @@ var GlassHarp = (function () {
     });
     return plan;
   }
+  // ---- キーボード演奏（v1.7.4.0）----
+  // キーを押すと、その音の水位で鳴る（本当の水位は変えない。お手本と同じ）。
+  // Aマイナーの音階がちょうど滴数に収まる：ホーム段 A S D F G H J K が
+  // A4(12滴)〜A5(0滴)、下段 Z X C V B N M , が A3(24滴)〜A4(12滴)。
+  // 録音中はそのまま録れるので、キーボードで弾いた演奏も保存・再生できる。
+  var KEY_DROPS = {
+    z: 24, x: 22, c: 21, v: 19, b: 17, n: 16, m: 14, ',': 12,
+    a: 12, s: 10, d: 9, f: 7, g: 5, h: 4, j: 2, k: 0
+  };
+  // キー名から滴数を返す。対応しないキー・読めない値は null。
+  function keyDrops(key) {
+    if (typeof key !== 'string' || key.length !== 1) return null;
+    var drops = KEY_DROPS[key.toLowerCase()];
+    return typeof drops === 'number' ? drops : null;
+  }
   return {
     MAX_DROPS: MAX_DROPS,
     MAX_RECORD: MAX_RECORD,
@@ -136,7 +151,8 @@ var GlassHarp = (function () {
     serializeRecord: serializeRecord,
     parseRecord: parseRecord,
     SONGS: SONGS,
-    songPlan: songPlan
+    songPlan: songPlan,
+    keyDrops: keyDrops
   };
 })();
 
@@ -232,6 +248,7 @@ if (typeof document !== 'undefined') {
     // 終わったら render() で元の水位の表示に戻す。
     var songTimers = [];
     var songPlaying = false;
+    var keyTimer = null; // キーボード演奏の表示を本当の水位に戻すタイマー（v1.7.4.0）
     function showLevel(atDrops) {
       water.style.height = (atDrops / GlassHarp.MAX_DROPS * 100) + '%';
       countEl.textContent = atDrops;
@@ -251,6 +268,7 @@ if (typeof document !== 'undefined') {
       var plan = GlassHarp.songPlan(song);
       if (!plan.length || recording) return;
       stopPlayback();
+      if (keyTimer !== null) { clearTimeout(keyTimer); keyTimer = null; }
       songPlaying = true;
       songBtn.textContent = 'お手本を止める';
       msgEl.textContent = 'お手本：' + song.title + '♪ 水位が音に合わせて動く（本当の水位は変わらない）。';
@@ -341,10 +359,28 @@ if (typeof document !== 'undefined') {
       if (songPlaying) stopSong();
       else startSong();
     });
-    cup.addEventListener('click', function () { ring(); });
+    cup.addEventListener('click', function () { render(); ring(); });
     cup.addEventListener('keydown', function (e) {
-      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); ring(); }
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); render(); ring(); }
     });
+    // キーボード演奏（v1.7.4.0）：押したキーの音で鳴らし、表示だけその水位に
+    // 寄せて少ししたら本当の水位に戻す。録音中はそのまま録れる。
+    if (typeof document.addEventListener === 'function') {
+      document.addEventListener('keydown', function (e) {
+        if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+        var atDrops = GlassHarp.keyDrops(e.key);
+        if (atDrops === null) return;
+        e.preventDefault();
+        stopSong();
+        ring(atDrops);
+        showLevel(atDrops);
+        if (keyTimer !== null) clearTimeout(keyTimer);
+        keyTimer = setTimeout(function () {
+          keyTimer = null;
+          if (!songPlaying) render();
+        }, 1200);
+      });
+    }
     dropBtn.addEventListener('click', drop);
     drinkBtn.addEventListener('click', drink);
     render();
