@@ -2187,6 +2187,22 @@ try {
   check('harp: vm ロジック確認', false, String(e && e.stack || e));
 }
 
+// ===== 13: トップの作品一覧（v1.7.5.0） =====
+{
+  const indexHtml = readFileSync(resolve(siteDir, 'index.html'), 'utf8');
+  const workRows = html => html.match(/<div class="work">[\s\S]*?<\/div>/g) || [];
+  const indexRows = workRows(indexHtml);
+  const worksRows = workRows(worksHtml);
+  check('top: トップの作品行がゲーム一覧と一致する', JSON.stringify(indexRows) === JSON.stringify(worksRows),
+    `index=${indexRows.length}行 works=${worksRows.length}行`);
+  check('top: トップにチェス・しずくあつめ・グラスハープがある',
+    indexHtml.includes('../works/chess.html') && indexHtml.includes('../works/drops.html') && indexHtml.includes('../works/glass-harp.html'));
+  const hrefs = [...indexHtml.matchAll(/href="\.\.\/works\/([^"]+\.html)"/g)].map(m => m[1]);
+  check('top: トップの作品リンク先が全部実在する', hrefs.length > 0 && hrefs.every(f => existsSync(resolve(worksDir, f))),
+    `hrefs=${hrefs.join(',')}`);
+  check('top: index.html にインラインstyle無し', !indexHtml.includes('style="'));
+}
+
 // ===== サマリ =====
 console.log(`site.test: ${passed + failed}件中 ${passed}件 OK / ${failed}件 FAIL`);
 if (failed) { console.error(failed + '件失敗'); process.exit(1); }
