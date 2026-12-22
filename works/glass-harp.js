@@ -1,5 +1,5 @@
 // きなこのグラスハープ（v1.7.1.0で演奏の録音・再生、v1.7.2.0で録音の保存、
-// v1.7.3.0でお手本の曲、v1.7.4.0でキーボード演奏を追加）
+// v1.7.3.0でお手本の曲、v1.7.4.0でキーボード演奏、v1.7.8.0でお手本2曲目を追加）
 // グラスを叩くと、水位で音程が変わって鳴る音の作品。
 // 水位はトップのグラスと同じ localStorage（kinako-drops、0〜30滴）を共有する。
 // しずくを1滴落とすごとに半音ずつ低くなる：0滴で A5（880Hz）、
@@ -94,6 +94,7 @@ var GlassHarp = (function () {
   // 曲は「何滴の音か」と「何拍か」の並びで持つ。演奏中は水位の表示を
   // 音に合わせて動かすが、本当の水位（トップのグラスと共有）は変えない。
   // きらきら星：ド=C5(9滴) レ=D5(7) ミ=E5(5) ファ=F5(4) ソ=G5(2) ラ=A5(0)。
+  // かえるのうた（v1.7.8.0）も同じ滴数で、ドからラまでの範囲で収まる。
   var SONGS = [{
     title: 'きらきら星',
     beatMs: 480,
@@ -105,7 +106,23 @@ var GlassHarp = (function () {
       [9, 1], [9, 1], [2, 1], [2, 1], [0, 1], [0, 1], [2, 2],
       [4, 1], [4, 1], [5, 1], [5, 1], [7, 1], [7, 1], [9, 2]
     ]
+  }, {
+    title: 'かえるのうた',
+    beatMs: 420,
+    notes: [
+      [9, 1], [7, 1], [5, 1], [4, 1], [5, 1], [7, 1], [9, 2],
+      [5, 1], [4, 1], [2, 1], [0, 1], [2, 1], [4, 1], [5, 2],
+      [9, 1], [9, 1], [9, 1], [9, 1],
+      [9, 1], [9, 1], [7, 1], [7, 1], [5, 1], [5, 1], [4, 2],
+      [5, 1], [7, 1], [9, 4]
+    ]
   }];
+  // 番号からお手本を返す。範囲外・読めない値は最初の曲に倒す。
+  function songAt(index) {
+    var i = Math.floor(+index);
+    if (isNaN(i) || i < 0 || i >= SONGS.length) i = 0;
+    return SONGS[i];
+  }
   // 曲の段取り：playbackPlan と同じ形（{delayMs, drops}）に直す。
   // 壊れた曲・音は捨てる。拍が読めない音は1拍扱い。
   function songPlan(song) {
@@ -151,6 +168,7 @@ var GlassHarp = (function () {
     serializeRecord: serializeRecord,
     parseRecord: parseRecord,
     SONGS: SONGS,
+    songAt: songAt,
     songPlan: songPlan,
     keyDrops: keyDrops
   };
@@ -171,6 +189,7 @@ if (typeof document !== 'undefined') {
     var playBtn = document.getElementById('play');
     var clearBtn = document.getElementById('clear');
     var songBtn = document.getElementById('song');
+    var songSel = document.getElementById('songsel');
     var recMsgEl = document.getElementById('recmsg');
     // 水位はトップのグラスと共有する（site/glass.js と同じキー）。
     var DROPS_KEY = 'kinako-drops', TOTAL_KEY = 'kinako-drops-total';
@@ -230,6 +249,7 @@ if (typeof document !== 'undefined') {
       playBtn.disabled = recording || recorded.length === 0;
       clearBtn.disabled = recording || recorded.length === 0;
       songBtn.disabled = recording;
+      if (songSel) songSel.disabled = recording || songPlaying;
       if (recording) {
         recMsgEl.textContent = '録音中… ' + recorded.length + '音' +
           (recorded.length ? '（' + GlassHarp.recordLabel(recorded) + '）' : '。グラスを叩いてね');
@@ -261,16 +281,18 @@ if (typeof document !== 'undefined') {
       if (!songPlaying) return;
       songPlaying = false;
       songBtn.textContent = 'お手本を聴く';
+      if (songSel) songSel.disabled = recording;
       render();
     }
     function startSong() {
-      var song = GlassHarp.SONGS[0];
+      var song = GlassHarp.songAt(songSel ? songSel.value : 0);
       var plan = GlassHarp.songPlan(song);
       if (!plan.length || recording) return;
       stopPlayback();
       if (keyTimer !== null) { clearTimeout(keyTimer); keyTimer = null; }
       songPlaying = true;
       songBtn.textContent = 'お手本を止める';
+      if (songSel) songSel.disabled = true;
       msgEl.textContent = 'お手本：' + song.title + '♪ 水位が音に合わせて動く（本当の水位は変わらない）。';
       plan.forEach(function (step) {
         songTimers.push(setTimeout(function () {

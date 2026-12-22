@@ -34,6 +34,8 @@
   .row { display: flex; gap: 12px; margin-top: 10px; }
   button { font-size: 15px; padding: 8px 20px; border-radius: 999px; border: none; background: #7fd4ff; color: #0e2233; cursor: pointer; }
   button:disabled { opacity: 0.35; cursor: default; }
+  select { font-size: 15px; padding: 7px 12px; border-radius: 999px; border: none; background: #dff3ff; color: #0e2233; cursor: pointer; }
+  select:disabled { opacity: 0.35; cursor: default; }
   #recmsg { margin-top: 12px; font-size: 13px; min-height: 18px; text-align: center; padding: 0 16px; color: #a8d8f0; }
   #keys { margin-top: 10px; font-size: 12px; text-align: center; padding: 0 16px; color: #7fb6d8; line-height: 1.7; }
   .hidden { display: none; }
@@ -57,6 +59,10 @@
   <button id="clear" type="button" disabled>消す</button>
 </div>
 <div class="row">
+  <select id="songsel" aria-label="お手本の曲">
+    <option value="0">きらきら星</option>
+    <option value="1">かえるのうた</option>
+  </select>
   <button id="song" type="button">お手本を聴く</button>
 </div>
 <div id="recmsg"></div>
