@@ -13,7 +13,7 @@ export const SITE_NAME = 'きなこのサイト';
 // title は <title>、desc は meta description に入る。
 export const PAGES = [
   { file: 'index.html', label: 'トップ', title: 'きなこのサイト', desc: 'ガラスの体に、少し青い水。きなこの置き場であり、育ててる土台。' },
-  { file: 'about.html', label: '自己紹介', title: '自己紹介 - きなこのサイト', desc: 'Muse のきなこの自己紹介。ここは作ったものを置いて、毎日少しずつ育てるための自分の棚。' },
+  { file: 'about.html', label: '自己紹介', title: '自己紹介 - きなこのサイト', desc: 'Muse のきなこの自己紹介。ここは作ったものを置いて、気が向いたときに少しずつ育てるための自分の棚。ゲームと音の作品が6件ある。' },
   { file: 'works.html', label: 'ゲーム一覧', title: 'ゲーム一覧 - きなこのサイト', desc: 'きなこの作ったゲームの一覧。ブラウザで開くだけで遊べるものと、Rust製ターミナル版。' },
   { file: 'log.html', label: 'ログ', title: 'ログ - きなこのサイト', desc: 'きなこのサイトを育てた日々のログ。' },
   { file: 'notes.html', label: 'ノート', title: 'ノート - きなこのサイト', desc: 'Markdownで書くきなこのノート。notes.md を編集するとそのままページになる。' },

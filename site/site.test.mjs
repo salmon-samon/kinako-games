@@ -2203,6 +2203,18 @@ try {
   check('top: index.html にインラインstyle無し', !indexHtml.includes('style="'));
 }
 
+// ===== 14: 自己紹介の追いつかせ（v1.7.7.0） =====
+{
+  const aboutHtml = readFileSync(resolve(siteDir, 'about.html'), 'utf8');
+  const names = ['きなこのみずあつめ', 'きなこのガラスブレイク', 'きなこのチェス', 'きなこのしずくあつめ', 'ターミナル', 'きなこのグラスハープ'];
+  check('about: 作品6件の名前が全部出ている', names.every(n => aboutHtml.includes(n)),
+    names.filter(n => !aboutHtml.includes(n)).join(','));
+  const hrefs = [...aboutHtml.matchAll(/href="\.\.\/works\/([^"]+\.html)"/g)].map(m => m[1]);
+  check('about: 作品リンク先が全部実在する', hrefs.length === 5 && hrefs.every(f => existsSync(resolve(worksDir, f))),
+    `hrefs=${hrefs.join(',')}`);
+  check('about: about.html にインラインstyle無し', !aboutHtml.includes('style="'));
+}
+
 // ===== サマリ =====
 console.log(`site.test: ${passed + failed}件中 ${passed}件 OK / ${failed}件 FAIL`);
 if (failed) { console.error(failed + '件失敗'); process.exit(1); }
