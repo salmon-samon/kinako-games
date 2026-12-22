@@ -2002,7 +2002,7 @@ if (existsSync(harpHtmlPath)) {
   const hhtml = readFileSync(harpHtmlPath, 'utf8');
   check('harp: glass-harp.html にインラインstyle無し', !hhtml.includes('style="'));
   check('harp: glass-harp.html が glass-harp.js を読む', hhtml.includes('src="glass-harp.js"'));
-  check('harp: glass-harp.html にグラス・水位・音名・ボタンがある', hhtml.includes('id="cup"') && hhtml.includes('id="water"') && hhtml.includes('id="count"') && hhtml.includes('id="note"') && hhtml.includes('id="freq"') && hhtml.includes('id="drop"') && hhtml.includes('id="drink"') && hhtml.includes('id="rec"') && hhtml.includes('id="play"') && hhtml.includes('id="clear"') && hhtml.includes('id="song"') && hhtml.includes('id="recmsg"'));
+  check('harp: glass-harp.html にグラス・水位・音名・ボタンがある', hhtml.includes('id="cup"') && hhtml.includes('id="water"') && hhtml.includes('id="count"') && hhtml.includes('id="note"') && hhtml.includes('id="freq"') && hhtml.includes('id="drop"') && hhtml.includes('id="drink"') && hhtml.includes('id="rec"') && hhtml.includes('id="play"') && hhtml.includes('id="clear"') && hhtml.includes('id="song"') && hhtml.includes('id="practice"') && hhtml.includes('id="recmsg"'));
   check('harp: glass-harp.html にお手本の曲の選択欄がある', hhtml.includes('id="songsel"') && hhtml.includes('きらきら星') && hhtml.includes('かえるのうた'));
   check('harp: glass-harp.html にキーボード演奏の案内がある', hhtml.includes('id="keys"') && hhtml.includes('A S D F G H J K') && hhtml.includes('Z X C V B N M ,'));
   check('harp: glass-harp.html にゲーム一覧への戻り先がある', hhtml.includes('../site/works.html'));
@@ -2067,12 +2067,17 @@ try {
   check('harp: ホーム段 A〜K は A4〜A5 の音階', 'asdfghjk'.split('').map(k => H.noteNameFor(H.keyDrops(k))).join(' ') === 'A4 B4 C5 D5 E5 F5 G5 A5', 'asdfghjk'.split('').map(k => H.noteNameFor(H.keyDrops(k))).join(' '));
   check('harp: 下段 Z〜, は A3〜A4 の音階', 'zxcvbnm,'.split('').map(k => H.noteNameFor(H.keyDrops(k))).join(' ') === 'A3 B3 C4 D4 E4 F4 G4 A4', 'zxcvbnm,'.split('').map(k => H.noteNameFor(H.keyDrops(k))).join(' '));
   check('harp: キーは大文字でも同じ・対応しないキーは null', H.keyDrops('K') === 0 && H.keyDrops('A') === 12 && H.keyDrops('q') === null && H.keyDrops('Enter') === null && H.keyDrops('') === null && H.keyDrops(null) === null && H.keyDrops(65) === null);
+  // 練習モード（v1.7.9.0）
+  check('harp: 練習の目標は曲の音を順に返す・終わりは null', H.practiceTarget(song, 0) === 9 && H.practiceTarget(song, 2) === 2 && H.practiceTarget(song, 42) === null && H.practiceTarget(null, 0) === null && H.practiceTarget(song, -1) === null);
+  check('harp: 練習は合えば進み間違えたら進まない', H.practiceStep(song, 0, 9).ok === true && H.practiceStep(song, 0, 9).index === 1 && H.practiceStep(song, 0, 0).ok === false && H.practiceStep(song, 0, 0).index === 0 && H.practiceStep(song, 0, 0).target === 9);
+  check('harp: 練習の最後の音で終わりが分かる', H.practiceStep(song, 41, 9).done === true && H.practiceStep(song, 41, 9).target === null && H.practiceStep(frog, 27, 9).done === true);
+  check('harp: 滴数からキーを返す（ホーム段優先・無い音は null）', H.keyFor(9) === 'd' && H.keyFor(0) === 'k' && H.keyFor(12) === 'a' && H.keyFor(24) === 'z' && H.keyFor(1) === null && H.keyFor(30) === null);
   const harpJs = readFileSync(harpJsPath, 'utf8');
   check('harp: トップのグラスと同じ保存キーを使う', harpJs.includes('kinako-drops') && harpJs.includes('kinako-drops-total'));
   check('harp: WebAudio で鳴らす', harpJs.includes('AudioContext') && harpJs.includes('createOscillator'));
   // DOM スタブ：12滴から始めて、叩くと 440Hz が鳴り、落とすと共有の数が増える
   const els = {};
-  for (const id of ['cup', 'water', 'count', 'note', 'freq', 'msg', 'drop', 'drink', 'rec', 'play', 'clear', 'song', 'songsel', 'recmsg']) {
+  for (const id of ['cup', 'water', 'count', 'note', 'freq', 'msg', 'drop', 'drink', 'rec', 'play', 'clear', 'song', 'songsel', 'practice', 'recmsg']) {
     els[id] = {
       style: {}, textContent: '', handlers: {},
       classList: { add() {}, remove() {}, toggle() {} },
@@ -2129,7 +2134,7 @@ try {
   check('harp: 再生で録れた2音が順に鳴る（水位は変えない）', oscs.length === oscsBefore + 8 && Math.abs(oscs[oscsBefore].frequency.value - H.freqFor(13)) < 1e-9 && Math.abs(oscs[oscsBefore + 4].frequency.value - H.freqFor(14)) < 1e-9 && hstore.get('kinako-drops') === '14', `freq=${oscs[oscsBefore] && oscs[oscsBefore].frequency.value} drops=${hstore.get('kinako-drops')}`);
   // 開き直し：保存済みの録音が最初から再生できる状態で戻る
   const els2 = {};
-  for (const id of ['cup', 'water', 'count', 'note', 'freq', 'msg', 'drop', 'drink', 'rec', 'play', 'clear', 'song', 'songsel', 'recmsg']) {
+  for (const id of ['cup', 'water', 'count', 'note', 'freq', 'msg', 'drop', 'drink', 'rec', 'play', 'clear', 'song', 'songsel', 'practice', 'recmsg']) {
     els2[id] = {
       style: {}, textContent: '', handlers: {},
       classList: { add() {}, remove() {}, toggle() {} },
@@ -2198,6 +2203,30 @@ try {
   docHandlers.keydown({ key: 'k', preventDefault() {} });
   els.rec.handlers.click();
   check('harp: キーボード演奏も録音できる', els.recmsg.textContent.includes('2音') && els.recmsg.textContent.includes('A4 → A5') && H.parseRecord(hstore.get('kinako-harp-recording')).length === 2, els.recmsg.textContent);
+  // 練習モード：次に叩く音が出て、間違えたら進まず、合えば進む。本当の水位は変わらない
+  els.songsel.value = '0';
+  els.practice.handlers.click();
+  check('harp: 練習を始めると次に叩く音が出る（本当の水位は変わらない）', els.practice.textContent === '練習を止める' && els.msg.textContent.includes('1/42音目') && els.msg.textContent.includes('次は C5') && els.msg.textContent.includes('キー D') && String(els.count.textContent) === '9' && hstore.get('kinako-drops') === '14' && els.songsel.disabled === true, els.msg.textContent);
+  docHandlers.keydown({ key: 'k', preventDefault() {} });
+  check('harp: 練習で間違えたら進まない', els.msg.textContent.includes('その音は A5') && els.msg.textContent.includes('次は C5') && els.msg.textContent.includes('1/42音目'), els.msg.textContent);
+  docHandlers.keydown({ key: 'd', preventDefault() {} });
+  check('harp: 練習で合えば次へ進む', els.msg.textContent.includes('2/42音目') && els.msg.textContent.includes('次は C5'), els.msg.textContent);
+  els.cup.handlers.click();
+  check('harp: 練習はグラスのクリックでもなぞれる', els.msg.textContent.includes('3/42音目') && els.msg.textContent.includes('次は G5') && hstore.get('kinako-drops') === '14', els.msg.textContent);
+  els.practice.handlers.click();
+  check('harp: 練習を止めると水位表示と選択欄が戻る', els.practice.textContent === '練習する' && String(els.count.textContent) === '14' && els.songsel.disabled === false, `count=${els.count.textContent}`);
+  // かえるのうたを最後までクリックでなぞると終わりが分かる
+  els.songsel.value = '1';
+  els.practice.handlers.click();
+  for (let i = 0; i < 28; i++) els.cup.handlers.click();
+  check('harp: 練習を最後まで行くと終わりが分かる', els.msg.textContent.includes('できた') && els.msg.textContent.includes('かえるのうた') && els.practice.textContent === '練習する' && String(els.count.textContent) === '14' && hstore.get('kinako-drops') === '14', els.msg.textContent);
+  // 録音を始めると練習は止まり、録音中は練習を始められない
+  els.songsel.value = '0';
+  els.practice.handlers.click();
+  els.rec.handlers.click();
+  check('harp: 録音を始めると練習は止まる・録音中は練習ボタンが無効', els.practice.textContent === '練習する' && els.practice.disabled === true, els.msg.textContent);
+  els.rec.handlers.click();
+  check('harp: 録音を止めると練習ボタンが戻る', els.practice.disabled === false);
 } catch (e) {
   check('harp: vm ロジック確認', false, String(e && e.stack || e));
 }
