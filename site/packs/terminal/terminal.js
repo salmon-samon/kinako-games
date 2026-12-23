@@ -107,7 +107,7 @@
     { keys: ['cmp'], line: '  cmp [-l] <ファイル> <ファイル>  2つのファイルをバイト単位で比べる（cmp notes.md version.js）' },
     { keys: ['tr'], line: '  tr [-ds] <文字> [<文字>] <ファイル>  文字を置き換える／消す／重なりを1つにする（tr a-z A-Z notes.md）' },
     { keys: ['|', 'パイプ'], line: '  <コマンド> | <コマンド>  パイプ：左の出力を右に渡す（例: sort notes.md | uniq）' },
-    { keys: [';', '&&', '連結'], line: '  <コマンド> ; <コマンド> / <コマンド> && <コマンド>  連結：順に実行／前が成功したときだけ次を実行' },
+    { keys: [';', '&&', '||', '連結'], line: '  <コマンド> ; <コマンド> / <コマンド> && <コマンド> / <コマンド> || <コマンド>  連結：順に実行／前が成功したときだけ／前が失敗したときだけ次を実行' },
     { keys: ['open'], line: '  open <ページ>   ページを開く (top/about/works/log/notes/terminal/chess/mizuatsume/glass-break/drops)' },
     { keys: ['tab'], line: '  tab list        カスタムタブ一覧' },
     { keys: ['tab'], line: '  tab rm <名前>   カスタムタブを消す' },
@@ -1319,13 +1319,14 @@
     }
     next();
   }
-  // 連結（v1.8.1.0）：<コマンド> ; <コマンド> は順に実行し、
-  // <コマンド> && <コマンド> は前が成功したときだけ次を実行する。
+  // 連結（v1.8.1.0、|| は v1.8.2.0）：<コマンド> ; <コマンド> は順に実行し、
+  // <コマンド> && <コマンド> は前が成功したときだけ、
+  // <コマンド> || <コマンド> は前が失敗したときだけ次を実行する。
   // 成功・失敗は案内（dim）が出たかどうかで決める（補足の案内は除く。
   // print のところに書いてある）。パイプラインの成否は最後の段で決まる。
   // 連結の中では履歴展開は使えない。エイリアスは段ごとに1回だけ展開し、
   // 中身に連結やパイプがあればそのまま実行する。alias の定義は行全体が
-  // 中身になるので、定義の中に ; や && や | を含められる。
+  // 中身になるので、定義の中に ; や && や || や | を含められる。
   function splitChain(line) {
     var segments = [];
     var cur = '';
@@ -1339,6 +1340,11 @@
         segments.push({ op: op, text: cur.trim() });
         cur = '';
         op = '&&';
+        i++;
+      } else if (line[i] === '|' && line[i + 1] === '|') {
+        segments.push({ op: op, text: cur.trim() });
+        cur = '';
+        op = '||';
         i++;
       } else {
         cur += line[i];
@@ -1380,7 +1386,7 @@
   function execLineInternal(line, aliasDepth, onDone) {
     var segments = splitChain(line);
     if (segments.some(function (s) { return !s.text; })) {
-      print('使い方: <コマンド> ; <コマンド> / <コマンド> && <コマンド>', 'dim');
+      print('使い方: <コマンド> ; <コマンド> / <コマンド> && <コマンド> / <コマンド> || <コマンド>', 'dim');
       if (onDone) onDone(false);
       return;
     }
@@ -1396,6 +1402,7 @@
       }
       var segment = segments[idx++];
       if (segment.op === '&&' && !prevOk) { next(); return; }
+      if (segment.op === '||' && prevOk) { next(); return; }
       execSegment(segment.text, aliasDepth, function (ok) {
         prevOk = ok;
         next();
@@ -1411,8 +1418,8 @@
     var parts = line.split(/\s+/);
     var cmd = parts[0].toLowerCase();
     var args = parts.slice(1);
-    // 連結。alias の定義だけは中身に ; や && や | を含められるよう、ここでは分けない。
-    if (cmd !== 'alias' && (line.indexOf(';') !== -1 || line.indexOf('&&') !== -1)) {
+    // 連結。alias の定義だけは中身に ; や && や || や | を含められるよう、ここでは分けない。
+    if (cmd !== 'alias' && (line.indexOf(';') !== -1 || line.indexOf('&&') !== -1 || line.indexOf('||') !== -1)) {
       execLineInternal(line, 0, null);
       return;
     }

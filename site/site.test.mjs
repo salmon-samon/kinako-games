@@ -1731,6 +1731,48 @@ try {
   before = tout.children.length;
   tin.value = 'lp && echo ok'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
   check('terminal: 連結入りのエイリアスを && でつなげる', newOut(before).endsWith('\n/\nok'), newOut(before));
+  // 連結 ||（v1.8.2.0）：前が失敗したときだけ次を実行する
+  tin.value = 'help'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: help に || がある', outText().includes('|| <コマンド>') && outText().includes('前が失敗したときだけ'));
+  tin.value = 'help ||'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: help || は連結の使い方だけ出す', outText().includes('前が失敗したときだけ次を実行'));
+  before = tout.children.length;
+  tin.value = 'cat hogehoge || echo fallback'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: || は前が失敗したら次を実行する', newOut(before).includes('そのファイルはない: hogehoge') && newOut(before).endsWith('\nfallback'), newOut(before));
+  before = tout.children.length;
+  tin.value = 'echo ok || echo next'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: || は前が成功したら次を実行しない', newOut(before).endsWith('\nok'), newOut(before));
+  before = tout.children.length;
+  tin.value = 'cat hogehoge||echo fallback'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: || は空白なしでも動く', newOut(before).endsWith('\nfallback'), newOut(before));
+  before = tout.children.length;
+  tin.value = 'hogehoge && echo a || echo b'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: && で止まっても || の先は実行する', !newOut(before).includes('\na\n') && newOut(before).endsWith('\nb'), newOut(before));
+  before = tout.children.length;
+  tin.value = 'echo ok || echo a && echo b'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: || で止まっても && の先は実行する（成功のまま）', !newOut(before).includes('\na\n') && newOut(before).endsWith('\nok\nb'), newOut(before));
+  tsandbox.fetch = cannedFetch('a\nb\na\n', 'x\n');
+  before = tout.children.length;
+  tin.value = 'grep zzz notes.md || echo notfound'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: grep で見つからなければ || の先が動く', newOut(before).endsWith('\nnotfound'), newOut(before));
+  before = tout.children.length;
+  tin.value = 'grep a notes.md || echo notfound'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: grep で見つかれば || の先は動かない（件数の案内は失敗でない）', !newOut(before).endsWith('\nnotfound'), newOut(before));
+  tsandbox.fetch = function (url) { return stubFetch('ok', url); };
+  before = tout.children.length;
+  tin.value = 'echo ok | grep zzz || echo ng'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: パイプと || を組み合わせられる（最後の段の失敗で先が動く）', newOut(before).endsWith('\nng'), newOut(before));
+  before = tout.children.length;
+  tin.value = 'echo a ||'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: || の先が空だと使い方の案内（何も実行しない）', newOut(before).includes('使い方: <コマンド> ; <コマンド>') && !newOut(before).endsWith('\na'), newOut(before));
+  // エイリアスの中身に || を含められる
+  tin.value = 'alias fb cat hogehoge || echo fallback'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  before = tout.children.length;
+  tin.value = 'fb'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: || 入りのエイリアスが動く', newOut(before).endsWith('\nfallback'), newOut(before));
+  before = tout.children.length;
+  tin.value = 'fb && echo ok'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: || 入りのエイリアスを && でつなげる（成否は最後の区画）', newOut(before).endsWith('\nfallback\nok'), newOut(before));
 } catch (e) {
   check('terminal.js: スタブ動作確認', false, String(e && e.stack || e));
 }
