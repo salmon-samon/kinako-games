@@ -21,7 +21,12 @@
   var histIdx = -1;
   // いまいる場所（site/ からの相対パス。トップは ''）。cd で動く。ls はここが基準。
   var cwd = '';
+  // パイプ（v1.8.0.0）：実行中だけ、通常の出力を画面に出さずここにためて
+  // 次のコマンドに渡す。案内（dim）は本物のシェルの標準エラーと同じく画面に出す。
+  var capture = null;
+  var pipeBusy = false;
   function print(text, cls) {
+    if (capture && cls !== 'dim') { capture.push(text); return; }
     var div = document.createElement('div');
     if (cls) div.className = cls;
     div.textContent = text;
@@ -93,6 +98,7 @@
     { keys: ['diff'], line: '  diff [-u] <ファイル> <ファイル>  2つのファイルのちがいを出す（diff notes.md version.js）' },
     { keys: ['cmp'], line: '  cmp [-l] <ファイル> <ファイル>  2つのファイルをバイト単位で比べる（cmp notes.md version.js）' },
     { keys: ['tr'], line: '  tr [-ds] <文字> [<文字>] <ファイル>  文字を置き換える／消す／重なりを1つにする（tr a-z A-Z notes.md）' },
+    { keys: ['|', 'パイプ'], line: '  <コマンド> | <コマンド>  パイプ：左の出力を右に渡す（例: sort notes.md | uniq）' },
     { keys: ['open'], line: '  open <ページ>   ページを開く (top/about/works/log/notes/terminal/chess/mizuatsume/glass-break/drops)' },
     { keys: ['tab'], line: '  tab list        カスタムタブ一覧' },
     { keys: ['tab'], line: '  tab rm <名前>   カスタムタブを消す' },
@@ -133,6 +139,32 @@
       else base.push(parts[i]);
     }
     return base.join('/');
+  }
+  // ファイルを読むコマンドの入力をそろえる（パイプ用）。
+  // file が null ならパイプで渡された文字列（stdin）をそのまま使う。
+  // ファイルを読むときは fetch で取り、終わったら done を呼んで true を返す
+  // （パイプの次の段は done で進む）。同期で終わるときは false を返す。
+  function readInput(file, stdin, cb, done) {
+    if (file === null || file === undefined) { cb(stdin || ''); return false; }
+    var path = resolvePath(file);
+    if (!isSiteFile(path)) { print('そのファイルはない: ' + file + ' — ls で場所を確かめて', 'dim'); return false; }
+    if (typeof fetch !== 'function') { print('この環境ではファイルが読めない（' + path + ' を開いてみて）', 'dim'); return false; }
+    // works/ は site/ の外（リポジトリ直下）にあるので、1つ多く ../ を付ける。
+    var url = ROOT + (path.indexOf('works/') === 0 ? '../' : '') + path;
+    fetch(url).then(function (r) { return r.text(); }).then(function (text) {
+      cb(text);
+      if (done) done();
+    }, function () {
+      print('そのファイルは読めない: ' + path, 'dim');
+      if (done) done();
+    });
+    return true;
+  }
+  // 文字列を行に分ける。最後の改行ぶんの空行は落とす（多くのコマンドの既定）。
+  function inputLines(text) {
+    var lines = text.split('\n');
+    if (lines.length && lines[lines.length - 1] === '') lines.pop();
+    return lines;
   }
   // カレンダーの行を作る（cal コマンド用）。1マス4文字で、きょうの日だけ [ ] で囲む。
   function calLines(year, month, today) {
@@ -175,21 +207,25 @@
       });
     },
     version: function () { print('きなこのサイト ' + siteVersion() + ' / ターミナル拡張パック v1.0.0', 'ok'); },
-    ver: function () { COMMANDS.version(); },
+    ver: function () { return COMMANDS.version(); },
     about: function () { print('きなこ。ガラスみたいな透明感で、中に少し青い水が入ってる。ここは自分の棚を毎日少しずつ育てる場所。'); },
     whoami: function () { print('kinako (salmon-samon)'); },
     // works.html を読んで作品一覧を出す。読めない環境では作品一覧ページへの案内だけ出す。
-    works: function () {
-      if (typeof fetch !== 'function') { print('この環境では作品一覧が読めない（works.html を開いてみて）', 'dim'); return; }
+    works: function (args, stdin, done) {
+      if (typeof fetch !== 'function') { print('この環境では作品一覧が読めない（works.html を開いてみて）', 'dim'); return false; }
       fetch(ROOT + 'works.html').then(function (r) { return r.text(); }).then(function (html) {
         var items = [];
         var re = /<div class="work">([\s\S]*?)<\/div>/g;
         var m;
         while ((m = re.exec(html))) items.push(m[1].replace(/<\/span>/g, ' ').replace(/<[^>]*>/g, '').replace(/&amp;/g, '&').trim());
-        if (!items.length) { print('作品はまだない', 'dim'); return; }
-        items.forEach(function (s) { print('  ' + s); });
-        print('open mizuatsume / glass-break / chess / drops で開ける', 'dim');
-      }, function () { print('作品一覧が読めない（works.html を開いてみて）', 'dim'); });
+        if (!items.length) print('作品はまだない', 'dim');
+        else {
+          items.forEach(function (s) { print('  ' + s); });
+          print('open mizuatsume / glass-break / chess / drops で開ける', 'dim');
+        }
+        if (done) done();
+      }, function () { print('作品一覧が読めない（works.html を開いてみて）', 'dim'); if (done) done(); });
+      return true;
     },
     glass: function () {
       var n = localStorage.getItem('kinako-drops') || '0';
@@ -209,31 +245,37 @@
       print('ぽとっ。グラス: いま ' + n + ' / 30 滴（累計 ' + total + ' 滴）', 'ok');
     },
     // log.html を読んで最近のログを出す。読めない環境では log.html への案内だけ出す。
-    log: function (args) {
-      if (typeof fetch !== 'function') { print('この環境ではログが読めない（log.html を開いてみて）', 'dim'); return; }
+    log: function (args, stdin, done) {
+      if (typeof fetch !== 'function') { print('この環境ではログが読めない（log.html を開いてみて）', 'dim'); return false; }
       fetch(ROOT + 'log.html').then(function (r) { return r.text(); }).then(function (html) {
         var items = [];
         var re = /<li><span class="d">([^<]*)<\/span>([\s\S]*?)<\/li>/g;
         var m;
         while ((m = re.exec(html))) items.push(m[1] + ' ' + m[2].replace(/<[^>]*>/g, ''));
-        if (!items.length) { print('ログが空っぽ', 'dim'); return; }
-        var show = args[0] === 'all' ? items : items.slice(-5);
-        show.forEach(function (s) { print(s); });
-        if (items.length > show.length) print('…ほか ' + (items.length - show.length) + ' 件（log all で全部）', 'dim');
-      }, function () { print('ログが読めない（log.html を開いてみて）', 'dim'); });
+        if (!items.length) print('ログが空っぽ', 'dim');
+        else {
+          var show = args[0] === 'all' ? items : items.slice(-5);
+          show.forEach(function (s) { print(s); });
+          if (items.length > show.length) print('…ほか ' + (items.length - show.length) + ' 件（log all で全部）', 'dim');
+        }
+        if (done) done();
+      }, function () { print('ログが読めない（log.html を開いてみて）', 'dim'); if (done) done(); });
+      return true;
     },
     pack: function () { print('ターミナル拡張パック v1.0.0 — ターミナルタブと「＋ 新規タブ」ボタンを足すパック。有効化は site.config.mjs の ENABLED_PACKS。', 'ok'); },
     // notes.html を読んでノートの見出しを出す。読めない環境では notes.html への案内だけ出す。
-    notes: function () {
-      if (typeof fetch !== 'function') { print('この環境ではノートが読めない（notes.html を開いてみて）', 'dim'); return; }
+    notes: function (args, stdin, done) {
+      if (typeof fetch !== 'function') { print('この環境ではノートが読めない（notes.html を開いてみて）', 'dim'); return false; }
       fetch(ROOT + 'notes.html').then(function (r) { return r.text(); }).then(function (html) {
         var items = [];
         var re = /<h2>([\s\S]*?)<\/h2>/g;
         var m;
         while ((m = re.exec(html))) items.push(m[1].replace(/<[^>]*>/g, ''));
-        if (!items.length) { print('ノートは空っぽ', 'dim'); return; }
-        items.forEach(function (s) { print('  ' + s); });
-      }, function () { print('ノートが読めない（notes.html を開いてみて）', 'dim'); });
+        if (!items.length) print('ノートは空っぽ', 'dim');
+        else items.forEach(function (s) { print('  ' + s); });
+        if (done) done();
+      }, function () { print('ノートが読めない（notes.html を開いてみて）', 'dim'); if (done) done(); });
+      return true;
     },
     // 打ったコマンドの一覧を番号付きで出す。history 自身も最後に入る（本物のシェルと同じ）。
     // history -c は履歴を消す（history -c 自身も含めて空になる。本物のシェルと同じ）。
@@ -303,7 +345,7 @@
         print('そのコマンドはない: ' + name + ' — help と打ってみて', 'dim');
       });
     },
-    packs: function () { COMMANDS.pack(); },
+    packs: function () { return COMMANDS.pack(); },
     // cal: カレンダーを出す（本物のシェルと同じ書き方）。cal / cal <月> / cal <年> <月>。
     // きょうの日だけ [ ] で囲む（今月を表示したときだけ）。
     cal: function (args) {
@@ -368,100 +410,67 @@
     // cat: ファイルの中身を出す（本物のシェルと同じ書き方）。場所は今いる場所からの
     // 相対パスで、/ で始まればトップから。読めるのは ls に出るサイト内のファイルだけ。
     // ブラウザからはファイルが読めないので fetch で取る。読めない環境では案内だけ出す。
-    cat: function (args) {
-      if (args.length !== 1) { print('使い方: cat <ファイル>（例: cat notes.md）', 'dim'); return; }
-      var path = resolvePath(args[0]);
-      if (!isSiteFile(path)) { print('そのファイルはない: ' + args[0] + ' — ls で場所を確かめて', 'dim'); return; }
-      if (typeof fetch !== 'function') { print('この環境ではファイルが読めない（' + path + ' を開いてみて）', 'dim'); return; }
-      // works/ は site/ の外（リポジトリ直下）にあるので、1つ多く ../ を付ける。
-      var url = ROOT + (path.indexOf('works/') === 0 ? '../' : '') + path;
-      fetch(url).then(function (r) { return r.text(); }).then(function (text) {
+    cat: function (args, stdin, done) {
+      if (args.length > 1 || (args.length === 0 && stdin === null)) { print('使い方: cat <ファイル>（例: cat notes.md）', 'dim'); return false; }
+      return readInput(args.length ? args[0] : null, stdin, function (text) {
         text.split('\n').forEach(function (line) { print(line); });
-      }, function () { print('そのファイルは読めない: ' + path, 'dim'); });
+      }, done);
     },
     // grep: ファイルの中からその文字を含む行を出す（本物のシェルと同じ書き方）。
     // 行番号付きで出して、最後に件数も出す。場所は今いる場所からの相対パスで、
     // / で始まればトップから。読めるのは ls に出るサイト内のファイルだけ。
     // ブラウザからはファイルが読めないので fetch で取る。読めない環境では案内だけ出す。
-    grep: function (args) {
-      if (args.length !== 2) { print('使い方: grep <文字> <ファイル>（例: grep しずく notes.md）', 'dim'); return; }
-      var path = resolvePath(args[1]);
-      if (!isSiteFile(path)) { print('そのファイルはない: ' + args[1] + ' — ls で場所を確かめて', 'dim'); return; }
-      if (typeof fetch !== 'function') { print('この環境ではファイルが読めない（' + path + ' を開いてみて）', 'dim'); return; }
-      // works/ は site/ の外（リポジトリ直下）にあるので、1つ多く ../ を付ける。
-      var url = ROOT + (path.indexOf('works/') === 0 ? '../' : '') + path;
+    grep: function (args, stdin, done) {
+      if (args.length < 1 || args.length > 2 || (args.length === 1 && stdin === null)) { print('使い方: grep <文字> <ファイル>（例: grep しずく notes.md）', 'dim'); return false; }
       var needle = args[0];
-      fetch(url).then(function (r) { return r.text(); }).then(function (text) {
+      var label = args.length === 2 ? resolvePath(args[1]) : 'パイプの入力';
+      return readInput(args.length === 2 ? args[1] : null, stdin, function (text) {
         var found = 0;
         text.split('\n').forEach(function (line, i) {
           if (line.indexOf(needle) !== -1) { print('  ' + (i + 1) + ': ' + line); found++; }
         });
-        if (!found) print('その文字は見つからなかった: ' + needle + '（' + path + '）', 'dim');
+        if (!found) print('その文字は見つからなかった: ' + needle + '（' + label + '）', 'dim');
         else print('— ' + found + ' 件', 'dim');
-      }, function () { print('そのファイルは読めない: ' + path, 'dim'); });
+      }, done);
     },
     date: function () { print(new Date().toString()); },
     // head: ファイルの最初の数行を出す（本物のシェルと同じ書き方）。
     // head <ファイル> なら最初の10行、head -n 3 <ファイル> や head -3 <ファイル> なら
     // 最初の3行。残りがあれば件数も出す。場所は今いる場所からの相対パスで、
     // / で始まればトップから。読めるのは ls に出るサイト内のファイルだけ。
-    head: function (args) {
+    head: function (args, stdin, done) {
       var n = 10;
       var file = null;
-      if (args.length === 1) {
-        file = args[0];
-      } else if (args.length === 3 && args[0] === '-n' && /^\d+$/.test(args[1])) {
-        n = parseInt(args[1], 10);
-        file = args[2];
-      } else if (args.length === 2 && /^-\d+$/.test(args[0])) {
-        n = parseInt(args[0].slice(1), 10);
-        file = args[1];
-      } else {
-        print('使い方: head [-n <行数>] <ファイル>（例: head notes.md）', 'dim');
-        return;
-      }
-      if (n < 1) { print('使い方: head [-n <行数>] <ファイル>（例: head notes.md）', 'dim'); return; }
-      var path = resolvePath(file);
-      if (!isSiteFile(path)) { print('そのファイルはない: ' + file + ' — ls で場所を確かめて', 'dim'); return; }
-      if (typeof fetch !== 'function') { print('この環境ではファイルが読めない（' + path + ' を開いてみて）', 'dim'); return; }
-      // works/ は site/ の外（リポジトリ直下）にあるので、1つ多く ../ を付ける。
-      var url = ROOT + (path.indexOf('works/') === 0 ? '../' : '') + path;
-      fetch(url).then(function (r) { return r.text(); }).then(function (text) {
+      var rest = args.slice();
+      if (rest.length >= 2 && rest[0] === '-n' && /^\d+$/.test(rest[1])) { n = parseInt(rest[1], 10); rest = rest.slice(2); }
+      else if (rest.length >= 1 && /^-\d+$/.test(rest[0])) { n = parseInt(rest[0].slice(1), 10); rest = rest.slice(1); }
+      if (rest.length === 1) file = rest[0];
+      else if (rest.length !== 0 || stdin === null) { print('使い方: head [-n <行数>] <ファイル>（例: head notes.md）', 'dim'); return false; }
+      if (n < 1) { print('使い方: head [-n <行数>] <ファイル>（例: head notes.md）', 'dim'); return false; }
+      return readInput(file, stdin, function (text) {
         var lines = text.split('\n');
         lines.slice(0, n).forEach(function (line) { print(line); });
         if (lines.length > n) print('…ほか ' + (lines.length - n) + ' 行（-n で行数を変えられる）', 'dim');
-      }, function () { print('そのファイルは読めない: ' + path, 'dim'); });
+      }, done);
     },
     // tail: ファイルの最後の数行を出す（head の相方。同じ書き方）。
     // tail <ファイル> なら最後の10行、tail -n 3 <ファイル> や tail -3 <ファイル> なら
     // 最後の3行。まえに隠れた行があれば件数も出す。場所は今いる場所からの相対パスで、
     // / で始まればトップから。読めるのは ls に出るサイト内のファイルだけ。
-    tail: function (args) {
+    tail: function (args, stdin, done) {
       var n = 10;
       var file = null;
-      if (args.length === 1) {
-        file = args[0];
-      } else if (args.length === 3 && args[0] === '-n' && /^\d+$/.test(args[1])) {
-        n = parseInt(args[1], 10);
-        file = args[2];
-      } else if (args.length === 2 && /^-\d+$/.test(args[0])) {
-        n = parseInt(args[0].slice(1), 10);
-        file = args[1];
-      } else {
-        print('使い方: tail [-n <行数>] <ファイル>（例: tail notes.md）', 'dim');
-        return;
-      }
-      if (n < 1) { print('使い方: tail [-n <行数>] <ファイル>（例: tail notes.md）', 'dim'); return; }
-      var path = resolvePath(file);
-      if (!isSiteFile(path)) { print('そのファイルはない: ' + file + ' — ls で場所を確かめて', 'dim'); return; }
-      if (typeof fetch !== 'function') { print('この環境ではファイルが読めない（' + path + ' を開いてみて）', 'dim'); return; }
-      // works/ は site/ の外（リポジトリ直下）にあるので、1つ多く ../ を付ける。
-      var url = ROOT + (path.indexOf('works/') === 0 ? '../' : '') + path;
-      fetch(url).then(function (r) { return r.text(); }).then(function (text) {
+      var rest = args.slice();
+      if (rest.length >= 2 && rest[0] === '-n' && /^\d+$/.test(rest[1])) { n = parseInt(rest[1], 10); rest = rest.slice(2); }
+      else if (rest.length >= 1 && /^-\d+$/.test(rest[0])) { n = parseInt(rest[0].slice(1), 10); rest = rest.slice(1); }
+      if (rest.length === 1) file = rest[0];
+      else if (rest.length !== 0 || stdin === null) { print('使い方: tail [-n <行数>] <ファイル>（例: tail notes.md）', 'dim'); return false; }
+      if (n < 1) { print('使い方: tail [-n <行数>] <ファイル>（例: tail notes.md）', 'dim'); return false; }
+      return readInput(file, stdin, function (text) {
         var lines = text.split('\n');
         if (lines.length > n) print('…まえに ' + (lines.length - n) + ' 行ある（-n で行数を変えられる）', 'dim');
         lines.slice(-n).forEach(function (line) { print(line); });
-      }, function () { print('そのファイルは読めない: ' + path, 'dim'); });
+      }, done);
     },
     // wc: ファイルの行数・単語数・文字数を数える（本物のシェルと同じ書き方）。
     // wc <ファイル> なら3つ全部、wc -l <ファイル> なら行数だけ、-w は単語数だけ、
@@ -469,7 +478,7 @@
     // 場所は今いる場所からの相対パスで、/ で始まればトップから。読めるのは ls に出る
     // サイト内のファイルだけ。ブラウザからはファイルが読めないので fetch で取る。
     // 複数ファイルは1つずつ順番に読む（並列だと出る順番が入れ替わるため）。
-    wc: function (args) {
+    wc: function (args, stdin, done) {
       var showL = false, showW = false, showC = false;
       var files = [];
       for (var i = 0; i < args.length; i++) {
@@ -485,7 +494,7 @@
           files.push(a);
         }
       }
-      if (!files.length) { print('使い方: wc [-lwc] <ファイル>...（例: wc notes.md）', 'dim'); return; }
+      if (!files.length && stdin === null) { print('使い方: wc [-lwc] <ファイル>...（例: wc notes.md）', 'dim'); return false; }
       if (!showL && !showW && !showC) { showL = showW = showC = true; }
       var paths = [];
       for (var j = 0; j < files.length; j++) {
@@ -500,38 +509,43 @@
         if (showL) parts.push(c.lines);
         if (showW) parts.push(c.words);
         if (showC) parts.push(c.chars);
-        return '  ' + parts.join('  ') + ' ' + name;
+        return ('  ' + parts.join('  ') + ' ' + name).replace(/\s+$/, '');
       }
+      function counts(text) {
+        var lines = inputLines(text);
+        return {
+          lines: lines.length,
+          words: text.split(/\s+/).filter(function (w) { return w !== ''; }).length,
+          chars: text.length
+        };
+      }
+      if (!files.length) { print(wcLine(counts(stdin || ''), '')); return false; }
       var idx = 0;
       function next() {
         if (idx >= paths.length) {
           if (paths.length > 1) print(wcLine(total, '合計'));
+          if (done) done();
           return;
         }
         var p = paths[idx++];
         // works/ は site/ の外（リポジトリ直下）にあるので、1つ多く ../ を付ける。
         var url = ROOT + (p.path.indexOf('works/') === 0 ? '../' : '') + p.path;
         fetch(url).then(function (r) { return r.text(); }).then(function (text) {
-          var lines = text.split('\n');
-          if (lines.length && lines[lines.length - 1] === '') lines.pop();
-          var c = {
-            lines: lines.length,
-            words: text.split(/\s+/).filter(function (w) { return w !== ''; }).length,
-            chars: text.length
-          };
+          var c = counts(text);
           total.lines += c.lines; total.words += c.words; total.chars += c.chars;
           print(wcLine(c, p.raw));
           next();
-        }, function () { print('そのファイルは読めない: ' + p.path, 'dim'); });
+        }, function () { print('そのファイルは読めない: ' + p.path, 'dim'); if (done) done(); });
       }
       next();
+      return true;
     },
     // sort: ファイルの行を並べ替える（本物のシェルと同じ書き方）。
     // sort <ファイル> なら文字の順（コード順）、-r は逆順、-n は行頭の数字の順、
     // -u は重なった行を1つにする。-rn のように組み合わせもできる。
     // 場所は今いる場所からの相対パスで、/ で始まればトップから。読めるのは ls に出る
     // サイト内のファイルだけ。ブラウザからはファイルが読めないので fetch で取る。
-    sort: function (args) {
+    sort: function (args, stdin, done) {
       var rev = false, num = false, uniq = false;
       var files = [];
       for (var i = 0; i < args.length; i++) {
@@ -547,15 +561,9 @@
           files.push(a);
         }
       }
-      if (files.length !== 1) { print('使い方: sort [-rnu] <ファイル>（例: sort notes.md）', 'dim'); return; }
-      var path = resolvePath(files[0]);
-      if (!isSiteFile(path)) { print('そのファイルはない: ' + files[0] + ' — ls で場所を確かめて', 'dim'); return; }
-      if (typeof fetch !== 'function') { print('この環境ではファイルが読めない（' + path + ' を開いてみて）', 'dim'); return; }
-      // works/ は site/ の外（リポジトリ直下）にあるので、1つ多く ../ を付ける。
-      var url = ROOT + (path.indexOf('works/') === 0 ? '../' : '') + path;
-      fetch(url).then(function (r) { return r.text(); }).then(function (text) {
-        var lines = text.split('\n');
-        if (lines.length && lines[lines.length - 1] === '') lines.pop();
+      if (files.length > 1 || (files.length === 0 && stdin === null)) { print('使い方: sort [-rnu] <ファイル>（例: sort notes.md）', 'dim'); return false; }
+      return readInput(files.length ? files[0] : null, stdin, function (text) {
+        var lines = inputLines(text);
         lines.sort(function (x, y) {
           var c = 0;
           if (num) {
@@ -574,7 +582,7 @@
           print(line);
           prev = line;
         });
-      }, function () { print('そのファイルは読めない: ' + path, 'dim'); });
+      }, done);
     },
     // uniq: 隣り合った重なった行を1つにする（sort -u の相方。並べ替えはしない）。
     // uniq <ファイル> なら重複をまとめるだけ、-c は重なった回数も出す、-d は重なった行だけ、
@@ -582,7 +590,7 @@
     // 同時に付けられない。場所は今いる場所からの相対パスで、/ で始まればトップから。
     // 読めるのは ls に出るサイト内のファイルだけ。ブラウザからはファイルが読めないので
     // fetch で取る。離れた重複はまとめない（本物の uniq と同じ）。
-    uniq: function (args) {
+    uniq: function (args, stdin, done) {
       var count = false, dupOnly = false, uniqOnly = false;
       var files = [];
       for (var i = 0; i < args.length; i++) {
@@ -598,15 +606,9 @@
           files.push(a);
         }
       }
-      if (files.length !== 1 || (dupOnly && uniqOnly)) { print('使い方: uniq [-cdu] <ファイル>（例: uniq notes.md）', 'dim'); return; }
-      var path = resolvePath(files[0]);
-      if (!isSiteFile(path)) { print('そのファイルはない: ' + files[0] + ' — ls で場所を確かめて', 'dim'); return; }
-      if (typeof fetch !== 'function') { print('この環境ではファイルが読めない（' + path + ' を開いてみて）', 'dim'); return; }
-      // works/ は site/ の外（リポジトリ直下）にあるので、1つ多く ../ を付ける。
-      var url = ROOT + (path.indexOf('works/') === 0 ? '../' : '') + path;
-      fetch(url).then(function (r) { return r.text(); }).then(function (text) {
-        var lines = text.split('\n');
-        if (lines.length && lines[lines.length - 1] === '') lines.pop();
+      if (files.length > 1 || (files.length === 0 && stdin === null) || (dupOnly && uniqOnly)) { print('使い方: uniq [-cdu] <ファイル>（例: uniq notes.md）', 'dim'); return false; }
+      return readInput(files.length ? files[0] : null, stdin, function (text) {
+        var lines = inputLines(text);
         var groups = [];
         lines.forEach(function (line) {
           var last = groups[groups.length - 1];
@@ -618,24 +620,18 @@
           if (uniqOnly && g.n > 1) return;
           print(count ? '  ' + g.n + ' ' + g.line : g.line);
         });
-      }, function () { print('そのファイルは読めない: ' + path, 'dim'); });
+      }, done);
     },
     // tac: ファイルの行を逆さまに出す（cat の逆。本物のシェルと同じ書き方）。
     // tac <ファイル> なら行を下から上へ出す。場所は今いる場所からの相対パスで、
     // / で始まればトップから。読めるのは ls に出るサイト内のファイルだけ。
     // ブラウザからはファイルが読めないので fetch で取る。
-    tac: function (args) {
-      if (args.length !== 1) { print('使い方: tac <ファイル>（例: tac notes.md）', 'dim'); return; }
-      var path = resolvePath(args[0]);
-      if (!isSiteFile(path)) { print('そのファイルはない: ' + args[0] + ' — ls で場所を確かめて', 'dim'); return; }
-      if (typeof fetch !== 'function') { print('この環境ではファイルが読めない（' + path + ' を開いてみて）', 'dim'); return; }
-      // works/ は site/ の外（リポジトリ直下）にあるので、1つ多く ../ を付ける。
-      var url = ROOT + (path.indexOf('works/') === 0 ? '../' : '') + path;
-      fetch(url).then(function (r) { return r.text(); }).then(function (text) {
-        var lines = text.split('\n');
-        if (lines.length && lines[lines.length - 1] === '') lines.pop();
+    tac: function (args, stdin, done) {
+      if (args.length > 1 || (args.length === 0 && stdin === null)) { print('使い方: tac <ファイル>（例: tac notes.md）', 'dim'); return false; }
+      return readInput(args.length ? args[0] : null, stdin, function (text) {
+        var lines = inputLines(text);
         lines.reverse().forEach(function (line) { print(line); });
-      }, function () { print('そのファイルは読めない: ' + path, 'dim'); });
+      }, done);
     },
     // nl: ファイルの各行に行番号を付けて出す（本物のシェルと同じ書き方）。
     // nl <ファイル> なら空行には番号を付けない（-b t と同じ）、nl -b a <ファイル> なら
@@ -643,7 +639,7 @@
     // 番号と行のあいだはタブ1つ（本物の nl の既定と同じ）。場所は今いる場所からの
     // 相対パスで、/ で始まればトップから。読めるのは ls に出るサイト内のファイルだけ。
     // ブラウザからはファイルが読めないので fetch で取る。
-    nl: function (args) {
+    nl: function (args, stdin, done) {
       var all = false;
       var files = [];
       for (var i = 0; i < args.length; i++) {
@@ -663,40 +659,28 @@
           files.push(a);
         }
       }
-      if (files.length !== 1) { print('使い方: nl [-b a] <ファイル>（例: nl notes.md）', 'dim'); return; }
-      var path = resolvePath(files[0]);
-      if (!isSiteFile(path)) { print('そのファイルはない: ' + files[0] + ' — ls で場所を確かめて', 'dim'); return; }
-      if (typeof fetch !== 'function') { print('この環境ではファイルが読めない（' + path + ' を開いてみて）', 'dim'); return; }
-      // works/ は site/ の外（リポジトリ直下）にあるので、1つ多く ../ を付ける。
-      var url = ROOT + (path.indexOf('works/') === 0 ? '../' : '') + path;
-      fetch(url).then(function (r) { return r.text(); }).then(function (text) {
-        var lines = text.split('\n');
-        if (lines.length && lines[lines.length - 1] === '') lines.pop();
+      if (files.length > 1 || (files.length === 0 && stdin === null)) { print('使い方: nl [-b a] <ファイル>（例: nl notes.md）', 'dim'); return false; }
+      return readInput(files.length ? files[0] : null, stdin, function (text) {
+        var lines = inputLines(text);
         var n = 0;
         lines.forEach(function (line) {
           if (line === '' && !all) { print(''); return; }
           n++;
           print(('     ' + n).slice(-6) + '\t' + line);
         });
-      }, function () { print('そのファイルは読めない: ' + path, 'dim'); });
+      }, done);
     },
     // rev: ファイルの各行の文字を逆さまに出す（本物のシェルと同じ書き方）。
     // tac が行の並びを逆さまにするのに対して、rev は1行の中の文字を逆さまにする。
     // 文字はコードポイント単位でひっくり返す（絵文字みたいな2文字分の文字も壊れない）。
     // 場所は今いる場所からの相対パスで、/ で始まればトップから。読めるのは ls に
     // 出るサイト内のファイルだけ。ブラウザからはファイルが読めないので fetch で取る。
-    rev: function (args) {
-      if (args.length !== 1) { print('使い方: rev <ファイル>（例: rev notes.md）', 'dim'); return; }
-      var path = resolvePath(args[0]);
-      if (!isSiteFile(path)) { print('そのファイルはない: ' + args[0] + ' — ls で場所を確かめて', 'dim'); return; }
-      if (typeof fetch !== 'function') { print('この環境ではファイルが読めない（' + path + ' を開いてみて）', 'dim'); return; }
-      // works/ は site/ の外（リポジトリ直下）にあるので、1つ多く ../ を付ける。
-      var url = ROOT + (path.indexOf('works/') === 0 ? '../' : '') + path;
-      fetch(url).then(function (r) { return r.text(); }).then(function (text) {
-        var lines = text.split('\n');
-        if (lines.length && lines[lines.length - 1] === '') lines.pop();
+    rev: function (args, stdin, done) {
+      if (args.length > 1 || (args.length === 0 && stdin === null)) { print('使い方: rev <ファイル>（例: rev notes.md）', 'dim'); return false; }
+      return readInput(args.length ? args[0] : null, stdin, function (text) {
+        var lines = inputLines(text);
         lines.forEach(function (line) { print(Array.from(line).reverse().join('')); });
-      }, function () { print('そのファイルは読めない: ' + path, 'dim'); });
+      }, done);
     },
     // cut: ファイルの各行の一部だけ切り出して出す（本物のシェルと同じ書き方）。
     // cut -c 1-3 <ファイル> なら各行の1〜3文字目、cut -c 2,4- なら2文字目と4文字目以降、
@@ -705,7 +689,7 @@
     // 区切り文字がない行は、そのまま出す（本物の cut と同じ）。-c1-3 / -f2 / -d: の
     // ようにくっつけた書き方もできる。場所は今いる場所からの相対パスで、/ で始まれば
     // トップから。読めるのは ls に出るサイト内のファイルだけ。
-    cut: function (args) {
+    cut: function (args, stdin, done) {
       var usage = '使い方: cut -c <位置> / -f <欄> [-d <区切り>] <ファイル>（例: cut -c 1-3 notes.md）';
       var mode = null, list = null, delim = '\t', delimGiven = false, files = [];
       for (var i = 0; i < args.length; i++) {
@@ -728,7 +712,7 @@
           files.push(a);
         }
       }
-      if (!mode || files.length !== 1) { print(usage, 'dim'); return; }
+      if (!mode || files.length > 1 || (files.length === 0 && stdin === null)) { print(usage, 'dim'); return false; }
       if (mode === 'c' && delimGiven) { print(usage, 'dim'); return; }
       if (Array.from(delim).length !== 1) { print(usage, 'dim'); return; }
       // 位置の指定（1 / 1-3 / 3- / -3 を , でつなぐ）を範囲の列に直す。0 や逆向きは使い方の案内。
@@ -752,14 +736,8 @@
       function wanted(idx) { // idx は1始まり。重なった指定でも1回だけ出す
         return ranges.some(function (r) { return idx >= r[0] && idx <= r[1]; });
       }
-      var path = resolvePath(files[0]);
-      if (!isSiteFile(path)) { print('そのファイルはない: ' + files[0] + ' — ls で場所を確かめて', 'dim'); return; }
-      if (typeof fetch !== 'function') { print('この環境ではファイルが読めない（' + path + ' を開いてみて）', 'dim'); return; }
-      // works/ は site/ の外（リポジトリ直下）にあるので、1つ多く ../ を付ける。
-      var url = ROOT + (path.indexOf('works/') === 0 ? '../' : '') + path;
-      fetch(url).then(function (r) { return r.text(); }).then(function (text) {
-        var lines = text.split('\n');
-        if (lines.length && lines[lines.length - 1] === '') lines.pop();
+      return readInput(files.length ? files[0] : null, stdin, function (text) {
+        var lines = inputLines(text);
         lines.forEach(function (line) {
           if (mode === 'c') {
             print(Array.from(line).filter(function (_, j) { return wanted(j + 1); }).join(''));
@@ -769,7 +747,7 @@
             print(line.split(delim).filter(function (_, j) { return wanted(j + 1); }).join(delim));
           }
         });
-      }, function () { print('そのファイルは読めない: ' + path, 'dim'); });
+      }, done);
     },
     // paste: ファイルを横に並べて出す（cut の相方。本物のシェルと同じ書き方）。
     // paste <ファイル> <ファイル> なら同じ行番号どうしをタブでつないで出す。
@@ -777,7 +755,7 @@
     // -s なら横に並べず、ファイルごとに全行を1行につないで出す。
     // 場所は今いる場所からの相対パスで、/ で始まればトップから。読めるのは ls に
     // 出るサイト内のファイルだけ。複数ファイルは1つずつ順番に読む（wc と同じ）。
-    paste: function (args) {
+    paste: function (args, stdin, done) {
       var usage = '使い方: paste [-s] [-d <区切り>] <ファイル>...（例: paste notes.md version.js）';
       var serial = false, delim = '\t', files = [];
       for (var i = 0; i < args.length; i++) {
@@ -812,6 +790,7 @@
               print(all.map(function (l) { return r < l.length ? l[r] : ''; }).join(delim));
             }
           }
+          if (done) done();
           return;
         }
         var p = paths[idx++];
@@ -822,16 +801,17 @@
           if (lines.length && lines[lines.length - 1] === '') lines.pop();
           all.push(lines);
           next();
-        }, function () { print('そのファイルは読めない: ' + p.path, 'dim'); });
+        }, function () { print('そのファイルは読めない: ' + p.path, 'dim'); if (done) done(); });
       }
       next();
+      return true;
     },
     // fold: 長い行を指定の幅で折り返して出す（本物のシェルと同じ書き方）。
     // fold <ファイル> なら80文字、fold -w 20 <ファイル> や fold -w20 / fold -20 なら
     // 20文字で折り返す。文字はコードポイント単位で数える（絵文字みたいな2文字分の
     // 文字も壊れない）。空行は空行のまま出す。場所は今いる場所からの相対パスで、
     // / で始まればトップから。読めるのは ls に出るサイト内のファイルだけ。
-    fold: function (args) {
+    fold: function (args, stdin, done) {
       var usage = '使い方: fold [-w <幅>] <ファイル>（例: fold -w 20 notes.md）';
       var width = 80, files = [];
       for (var i = 0; i < args.length; i++) {
@@ -850,21 +830,15 @@
         } else if (a[0] === '-') { print(usage, 'dim'); return; }
         else files.push(a);
       }
-      if (files.length !== 1) { print(usage, 'dim'); return; }
-      var path = resolvePath(files[0]);
-      if (!isSiteFile(path)) { print('そのファイルはない: ' + files[0] + ' — ls で場所を確かめて', 'dim'); return; }
-      if (typeof fetch !== 'function') { print('この環境ではファイルが読めない（' + path + ' を開いてみて）', 'dim'); return; }
-      // works/ は site/ の外（リポジトリ直下）にあるので、1つ多く ../ を付ける。
-      var url = ROOT + (path.indexOf('works/') === 0 ? '../' : '') + path;
-      fetch(url).then(function (r) { return r.text(); }).then(function (text) {
-        var lines = text.split('\n');
-        if (lines.length && lines[lines.length - 1] === '') lines.pop();
+      if (files.length > 1 || (files.length === 0 && stdin === null)) { print(usage, 'dim'); return false; }
+      return readInput(files.length ? files[0] : null, stdin, function (text) {
+        var lines = inputLines(text);
         lines.forEach(function (line) {
           var chars = Array.from(line);
           if (!chars.length) { print(''); return; }
           for (var j = 0; j < chars.length; j += width) print(chars.slice(j, j + width).join(''));
         });
-      }, function () { print('そのファイルは読めない: ' + path, 'dim'); });
+      }, done);
     },
     // comm: 2つのファイルを行単位で比べる（sort / uniq の相方。本物のシェルと同じ書き方）。
     // 1列目は1つ目のファイルだけにある行、2列目は2つ目だけにある行（タブ1つ下げ）、
@@ -873,7 +847,7 @@
     // 本物の comm と同じく、行が並べ替え済み（sort 済み）である前提で頭から比べる。
     // 場所は今いる場所からの相対パスで、/ で始まればトップから。読めるのは ls に
     // 出るサイト内のファイルだけ。2ファイルは1つずつ順番に読む（paste と同じ）。
-    comm: function (args) {
+    comm: function (args, stdin, done) {
       var usage = '使い方: comm [-123] <ファイル> <ファイル>（例: comm notes.md version.js）';
       var hide = {}, files = [];
       for (var i = 0; i < args.length; i++) {
@@ -911,6 +885,7 @@
           }
           while (x < aLines.length) { emit(1, aLines[x]); x++; }
           while (y < bLines.length) { emit(2, bLines[y]); y++; }
+          if (done) done();
           return;
         }
         var p = paths[idx++];
@@ -921,9 +896,10 @@
           if (lines.length && lines[lines.length - 1] === '') lines.pop();
           all.push(lines);
           next();
-        }, function () { print('そのファイルは読めない: ' + p.path, 'dim'); });
+        }, function () { print('そのファイルは読めない: ' + p.path, 'dim'); if (done) done(); });
       }
       next();
+      return true;
     },
     // diff: 2つのファイルのちがいを出す（comm の相方。本物のシェルと同じ書き方）。
     // 既定は通常形式（2c2 / < 古い行 / --- / > 新しい行、追加は a、削除は d）。
@@ -933,7 +909,7 @@
     // 本物の diff は何も出さないけど、ここでは「ちがいはない」と案内する。
     // 場所は今いる場所からの相対パスで、/ で始まればトップから。読めるのは ls に
     // 出るサイト内のファイルだけ。2ファイルは1つずつ順番に読む（comm と同じ）。
-    diff: function (args) {
+    diff: function (args, stdin, done) {
       var usage = '使い方: diff [-u] <ファイル> <ファイル>（例: diff notes.md version.js）';
       var unified = false, files = [];
       for (var i = 0; i < args.length; i++) {
@@ -1030,6 +1006,7 @@
             print('ちがいはない: ' + paths[0].raw + ' と ' + paths[1].raw + ' は同じ', 'dim');
           } else if (unified) printUnified(ops);
           else printNormal(ops);
+          if (done) done();
           return;
         }
         var p = paths[idx++];
@@ -1040,9 +1017,10 @@
           if (lines.length && lines[lines.length - 1] === '') lines.pop();
           all.push(lines);
           next();
-        }, function () { print('そのファイルは読めない: ' + p.path, 'dim'); });
+        }, function () { print('そのファイルは読めない: ' + p.path, 'dim'); if (done) done(); });
       }
       next();
+      return true;
     },
     // cmp: 2つのファイルをバイト単位で比べる（diff / comm の相方。本物のシェルと同じ書き方）。
     // diff が行のちがいを出すのに対して、こちらは最初にちがう場所（何バイト目・何行目）だけ出す。
@@ -1051,7 +1029,7 @@
     // 同じファイル同士なら本物の cmp は何も出さないけど、ここでは「ちがいはない」と案内する。
     // 場所は今いる場所からの相対パスで、/ で始まればトップから。読めるのは ls に
     // 出るサイト内のファイルだけ。2ファイルは1つずつ順番に読む（diff と同じ）。
-    cmp: function (args) {
+    cmp: function (args, stdin, done) {
       var usage = '使い方: cmp [-l] <ファイル> <ファイル>（例: cmp notes.md version.js）';
       var list = false, files = [];
       for (var i = 0; i < args.length; i++) {
@@ -1098,6 +1076,7 @@
           }
           if (first === -1 && aB.length === bB.length) {
             print('ちがいはない: ' + paths[0].raw + ' と ' + paths[1].raw + ' は同じ', 'dim');
+            if (done) done();
             return;
           }
           if (list) {
@@ -1114,6 +1093,7 @@
             var shortB = shortIdx === 0 ? aB : bB;
             print('ちがう: ' + paths[shortIdx].raw + ' は ' + shortB.length + ' バイトで終わっていて、' + paths[1 - shortIdx].raw + ' のほうが長い（' + lineAt(shortB, shortB.length) + ' 行目）');
           }
+          if (done) done();
           return;
         }
         var p = paths[idx++];
@@ -1122,9 +1102,10 @@
         fetch(url).then(function (r) { return r.text(); }).then(function (text) {
           all.push(text);
           next();
-        }, function () { print('そのファイルは読めない: ' + p.path, 'dim'); });
+        }, function () { print('そのファイルは読めない: ' + p.path, 'dim'); if (done) done(); });
       }
       next();
+      return true;
     },
     // tr: ファイルの文字を置き換える／消す／重なりを1つにする（本物のシェルと同じ書き方。
     // 本物は標準入力から読むけど、ここでは他のコマンドと同じく最後にファイル名を付ける）。
@@ -1135,7 +1116,7 @@
     // 一緒に付けると、置き換えたあとで置き換え先の文字の重なりを1つにする。
     // 場所は今いる場所からの相対パスで、/ で始まればトップから。読めるのは ls に
     // 出るサイト内のファイルだけ。
-    tr: function (args) {
+    tr: function (args, stdin, done) {
       var usage = '使い方: tr [-ds] <文字> [<文字>] <ファイル>（例: tr a-z A-Z notes.md / tr -d 0-9 notes.md / tr -s [:space:] notes.md）';
       var del = false, squeeze = false, pos = [];
       for (var i = 0; i < args.length; i++) {
@@ -1147,8 +1128,16 @@
         else pos.push(a);
       }
       // 最後がファイルで、その前が文字の集まり（1つか2つ）。
-      if (pos.length < 2 || pos.length > 3) { print(usage, 'dim'); return; }
-      var sets = pos.slice(0, pos.length - 1), file = pos[pos.length - 1];
+      // パイプの入力があるときはファイルなしでもよい（tr a-z A-Z | ... の形）。
+      // 2つだけのときは、2つ目が実在するファイルならファイル、そうでなければ
+      // 文字の集まりが2つとみなす。
+      if (pos.length < 1 || pos.length > 3) { print(usage, 'dim'); return false; }
+      var sets, file;
+      if (pos.length === 3) { sets = pos.slice(0, 2); file = pos[2]; }
+      else if (pos.length === 2 && stdin !== null && !isSiteFile(resolvePath(pos[1]))) { sets = pos.slice(); file = null; }
+      else if (pos.length === 2) { sets = pos.slice(0, 1); file = pos[1]; }
+      else if (stdin !== null) { sets = pos.slice(); file = null; }
+      else { print(usage, 'dim'); return false; }
       if (sets.length === 1 && !del && !squeeze) { print(usage, 'dim'); return; }
       if (sets.length === 2 && del) { print(usage, 'dim'); return; }
       // 引用符で囲んで打ってもよいように、外側の引用符だけ外す。
@@ -1201,11 +1190,7 @@
       var set1 = expandSet(unquote(sets[0]));
       var set2 = sets.length === 2 ? expandSet(unquote(sets[1])) : null;
       if (!set1 || !set1.length || (sets.length === 2 && (!set2 || !set2.length))) { print(usage, 'dim'); return; }
-      var path = resolvePath(file);
-      if (!isSiteFile(path)) { print('そのファイルはない: ' + file + ' — ls で場所を確かめて', 'dim'); return; }
-      if (typeof fetch !== 'function') { print('この環境ではファイルが読めない（' + path + ' を開いてみて）', 'dim'); return; }
-      var url = ROOT + (path.indexOf('works/') === 0 ? '../' : '') + path;
-      fetch(url).then(function (r) { return r.text(); }).then(function (text) {
+      return readInput(file, stdin, function (text) {
         var map = {}, delSet = {};
         if (del) set1.forEach(function (ch) { delSet[ch] = true; });
         else if (set2) {
@@ -1221,10 +1206,8 @@
           result.push(c);
           prev = c;
         });
-        var lines = result.join('').split('\n');
-        if (lines.length && lines[lines.length - 1] === '') lines.pop();
-        lines.forEach(function (line) { print(line); });
-      }, function () { print('そのファイルは読めない: ' + path, 'dim'); });
+        inputLines(result.join('')).forEach(function (line) { print(line); });
+      }, done);
     },
     clear: function () { out.textContent = ''; },
     exit: function () { print('またね。トップに戻る。', 'dim'); setTimeout(function () { location.href = ROOT + 'index.html'; }, 600); },
@@ -1253,6 +1236,72 @@
       print('使い方: tab list / tab rm <名前>', 'dim');
     }
   };
+  // コマンドを1つ実行する。stdin はパイプで渡された文字列（なければ null）。
+  // 非同期（fetch）で終わるコマンドは true を返し、終わったら done を呼ぶ。
+  function dispatch(cmd, args, stdin, done) {
+    if (cmd === 'echo') { print(args.join(' ')); return false; }
+    return COMMANDS[cmd](args, stdin, done);
+  }
+  // パイプ（v1.8.0.0）：<コマンド> | <コマンド> | ... とつなぐと、左の通常出力を
+  // 文字列として右に渡す。段数に上限はない。受け取れるのはファイルを読む
+  // コマンド（cat/grep/head/tail/wc/sort/uniq/tac/nl/rev/cut/fold/tr）で、
+  // ファイル名を付けたときはそちらが優先される（本物のシェルと同じ）。
+  // 状態を変えるコマンド（cd/open/exit/clear/alias/unalias/tab/drop）と
+  // 履歴展開（! や ^）はパイプの中では使えない。エイリアスは段ごとに1回だけ
+  // 展開し、中身にパイプがあれば段としてつなげる。
+  function runPipeline(line) {
+    var usage = '使い方: <コマンド> | <コマンド>（例: sort notes.md | uniq）';
+    var stages = line.split('|').map(function (s) { return s.trim(); });
+    if (stages.some(function (s) { return !s; })) { print(usage, 'dim'); return; }
+    var expanded = [];
+    stages.forEach(function (stage) {
+      var parts = stage.split(/\s+/);
+      var cmd = parts[0].toLowerCase();
+      var aliased = (cmd !== 'alias' && cmd !== 'unalias') ? loadAliases()[cmd] : null;
+      if (aliased) {
+        var combined = aliased + (parts.length > 1 ? ' ' + parts.slice(1).join(' ') : '');
+        combined.split('|').forEach(function (s) { expanded.push(s.trim()); });
+      } else {
+        expanded.push(stage);
+      }
+    });
+    stages = expanded;
+    if (stages.some(function (s) { return !s; })) { print(usage, 'dim'); return; }
+    var forbidden = { cd: 1, open: 1, exit: 1, clear: 1, alias: 1, unalias: 1, tab: 1, drop: 1 };
+    for (var i = 0; i < stages.length; i++) {
+      var cmd = stages[i].split(/\s+/)[0].toLowerCase();
+      if (cmd[0] === '!' || cmd[0] === '^') { print('パイプの中では履歴展開は使えない: ' + stages[i], 'dim'); return; }
+      if (forbidden[cmd]) { print('そのコマンドはパイプでは使えない: ' + cmd, 'dim'); return; }
+      if (cmd !== 'echo' && !COMMANDS[cmd]) { print('コマンドが見つからない: ' + cmd + ' — help と打ってみて', 'dim'); return; }
+    }
+    pipeBusy = true;
+    var stdin = null;
+    var idx = 0;
+    function next() {
+      var stage = stages[idx++];
+      var parts = stage.split(/\s+/);
+      var cmd = parts[0].toLowerCase();
+      var args = parts.slice(1);
+      if (idx >= stages.length) {
+        capture = null;
+        pipeBusy = false;
+        dispatch(cmd, args, stdin, null);
+        return;
+      }
+      capture = [];
+      var pending = dispatch(cmd, args, stdin, function () {
+        stdin = capture.join('\n');
+        capture = null;
+        next();
+      });
+      if (!pending) {
+        stdin = capture.join('\n');
+        capture = null;
+        next();
+      }
+    }
+    next();
+  }
   function run(raw, fromAlias) {
     var line = raw.trim();
     print('kinako@glass:' + (cwd ? '/' + cwd : '~') + '$ ' + line, 'cmd');
@@ -1261,6 +1310,8 @@
     var parts = line.split(/\s+/);
     var cmd = parts[0].toLowerCase();
     var args = parts.slice(1);
+    // パイプ。alias の定義だけは中身にパイプを含められるよう、ここでは分けない。
+    if (cmd !== 'alias' && line.indexOf('|') !== -1) { runPipeline(line); return; }
     if (cmd === 'echo') { print(args.join(' ')); return; }
     // ^old^new: 直前のコマンドの old を new に置き換えてもう一度打つ（本物のシェルと同じ書き方）。
     // 末尾の ^ は省略できる。置き換えるのは最初の1か所だけ（本物のシェルと同じ）。
@@ -1376,11 +1427,13 @@
         return;
       }
     }
-    var fn = COMMANDS[cmd];
-    if (fn) fn(args);
+    if (COMMANDS[cmd]) dispatch(cmd, args, null, null);
     else print('コマンドが見つからない: ' + cmd + ' — help と打ってみて', 'dim');
   }
-  function submit() { var v = input.value; input.value = ''; run(v); input.focus(); }
+  function submit() {
+    if (pipeBusy) { print('パイプの実行中…終わってから打ってね', 'dim'); return; }
+    var v = input.value; input.value = ''; run(v); input.focus();
+  }
   if (runBtn) runBtn.addEventListener('click', submit);
   input.addEventListener('keydown', function (e) {
     if (e.key === 'Enter') { submit(); return; }
