@@ -1548,8 +1548,66 @@
     var v = input.value; input.value = ''; run(v); input.focus();
   }
   if (runBtn) runBtn.addEventListener('click', submit);
+  // Tab 補完（v1.8.3.0）：カーソル位置の単語を補完する。区画（; && || | で
+  // 分けた1つ）の中で最初の単語ならコマンド名（エイリアス含む）、それ以外は
+  // ファイル名・場所名。cd は場所だけ、open はページ名、help/which/unalias と
+  // alias の中身はコマンド名、tab は list/rm、echo の引数は補完しない。
+  // 候補が1つなら置き換えて空白を足し（場所は / のまま）、複数なら共通部分
+  // まで伸ばし、伸ばせなければ候補を一覧する（本物のシェルと同じ）。
+  function commandNames() {
+    var names = Object.keys(COMMANDS).concat(['echo'], Object.keys(loadAliases()));
+    return names.filter(function (n, i) { return names.indexOf(n) === i; }).sort();
+  }
+  function completionCandidates(word, segmentWords) {
+    var cmd = segmentWords.length ? segmentWords[0].toLowerCase() : '';
+    var lower = word.toLowerCase();
+    function byPrefix(list, w) {
+      return list.filter(function (n) { return n.indexOf(w) === 0; }).sort();
+    }
+    if (!segmentWords.length) return byPrefix(commandNames(), lower);
+    if (cmd === 'echo') return [];
+    if (cmd === 'open') return byPrefix(Object.keys(PAGES), lower);
+    if (cmd === 'help' || cmd === 'which' || cmd === 'unalias') return byPrefix(commandNames(), lower);
+    if (cmd === 'alias' && segmentWords.length === 2) return byPrefix(commandNames(), lower);
+    if (cmd === 'tab' && segmentWords.length === 1) return byPrefix(['list', 'rm'], lower);
+    var slash = word.lastIndexOf('/');
+    var dirPart = slash === -1 ? '' : word.slice(0, slash + 1);
+    var base = slash === -1 ? word : word.slice(slash + 1);
+    var list = SITE_TREE[resolvePath(dirPart)] || [];
+    var cands = list.filter(function (e) {
+      return e.indexOf(base) === 0 && (cmd !== 'cd' || e[e.length - 1] === '/');
+    }).map(function (e) { return dirPart + e; });
+    if (cmd === 'cd' && !dirPart && word && '..'.indexOf(word) === 0) cands.push('..');
+    return cands.sort();
+  }
+  function complete() {
+    var pos = typeof input.selectionStart === 'number' ? input.selectionStart : input.value.length;
+    var before = input.value.slice(0, pos);
+    var after = input.value.slice(pos);
+    var m = before.match(/[^\s;|&]*$/);
+    var word = m ? m[0] : '';
+    if (word[0] === '-') return;
+    var segStart = Math.max(before.lastIndexOf(';'), before.lastIndexOf('|'), before.lastIndexOf('&'));
+    var segment = before.slice(segStart + 1, before.length - word.length).trim();
+    var segmentWords = segment ? segment.split(/\s+/) : [];
+    var cands = completionCandidates(word, segmentWords);
+    if (!cands.length) return;
+    var replacement = cands[0];
+    if (cands.length > 1) {
+      for (var i = 1; i < cands.length; i++) {
+        while (cands[i].indexOf(replacement) !== 0) replacement = replacement.slice(0, -1);
+      }
+      if (replacement === word) { print(cands.join('  ')); return; }
+    }
+    var suffix = (cands.length === 1 && replacement[replacement.length - 1] !== '/' &&
+      !/^\s/.test(after)) ? ' ' : '';
+    input.value = before.slice(0, before.length - word.length) + replacement + suffix + after;
+    var newPos = before.length - word.length + replacement.length + suffix.length;
+    if (input.setSelectionRange) input.setSelectionRange(newPos, newPos);
+  }
   input.addEventListener('keydown', function (e) {
     if (e.key === 'Enter') { submit(); return; }
+    if (e.key === 'Tab') { e.preventDefault(); complete(); return; }
     if (e.key === 'ArrowUp') {
       e.preventDefault();
       if (histIdx > 0) { histIdx--; input.value = history[histIdx] || ''; }
@@ -1563,6 +1621,6 @@
   out.addEventListener('click', function () { input.focus(); });
   print('きなこのターミナル — 拡張パック v1.0.0', 'ok');
   print('サイト内専用の疑似ターミナル。OSのシェルではないので、できるのはサイト内操作だけ。', 'dim');
-  print('help と打つと使えるコマンドが出る。', 'dim');
+  print('help と打つと使えるコマンドが出る。Tab で補完、↑↓ で履歴。', 'dim');
   input.focus();
 })();

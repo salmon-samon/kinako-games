@@ -1773,6 +1773,46 @@ try {
   before = tout.children.length;
   tin.value = 'fb && echo ok'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
   check('terminal: || 入りのエイリアスを && でつなげる（成否は最後の区画）', newOut(before).endsWith('\nfallback\nok'), newOut(before));
+  // Tab 補完（v1.8.3.0）：↑↓ の履歴呼び出しは既にあるので、無い方の Tab を足した
+  const tab = () => tin.fire('keydown', { key: 'Tab', preventDefault() {} });
+  tin.value = 'vers'; tab();
+  check('terminal: Tab でコマンド名を補完する', tin.value === 'version ', tin.value);
+  tin.value = 'hel'; tab();
+  check('terminal: Tab で help を補完する', tin.value === 'help ', tin.value);
+  before = tout.children.length;
+  tin.value = 'h'; tab();
+  check('terminal: Tab で候補が複数なら一覧する（入力はそのまま）',
+    tin.value === 'h' && newOut(before).includes('head') && newOut(before).includes('help') && newOut(before).includes('history'), newOut(before));
+  tin.value = 'cat no'; tab();
+  check('terminal: Tab でファイル名は共通部分まで伸ばす', tin.value === 'cat notes.', tin.value);
+  before = tout.children.length;
+  tab();
+  check('terminal: Tab をもう一度押すとファイル候補を一覧する',
+    tin.value === 'cat notes.' && newOut(before).includes('notes.html') && newOut(before).includes('notes.md'), newOut(before));
+  tin.value = 'cat notes.m'; tab();
+  check('terminal: Tab でファイル名を補完する', tin.value === 'cat notes.md ', tin.value);
+  tin.value = 'sort notes.md | uni'; tab();
+  check('terminal: Tab はパイプの途中でもコマンド名を補完する', tin.value === 'sort notes.md | uniq ', tin.value);
+  tin.value = 'ls; pw'; tab();
+  check('terminal: Tab は ; のあとでもコマンド名を補完する', tin.value === 'ls; pwd ', tin.value);
+  tin.value = 'echo ok && ec'; tab();
+  check('terminal: Tab は && のあとでもコマンド名を補完する', tin.value === 'echo ok && echo ', tin.value);
+  tin.value = 'cd wo'; tab();
+  check('terminal: Tab で場所を補完する（/ のまま空白なし）', tin.value === 'cd works/', tin.value);
+  tin.value = 'cat works/glass-h'; tab();
+  check('terminal: Tab で場所付きファイル名は共通部分まで伸ばす', tin.value === 'cat works/glass-harp.', tin.value);
+  tin.value = 'open che'; tab();
+  check('terminal: Tab で open のページ名を補完する', tin.value === 'open chess ', tin.value);
+  tin.value = 'alias zzq glass'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  tin.value = 'zz'; tab();
+  check('terminal: Tab でエイリアス名も補完する', tin.value === 'zzq ', tin.value);
+  tin.value = 'cat zzz'; tab();
+  check('terminal: Tab で候補がなければ何もしない', tin.value === 'cat zzz', tin.value);
+  tin.value = 'head -'; tab();
+  check('terminal: Tab でオプションは補完しない', tin.value === 'head -', tin.value);
+  tin.value = 'cat no version.js'; tin.selectionStart = 6; tab();
+  check('terminal: Tab はカーソル位置の単語だけ補完する', tin.value === 'cat notes. version.js', tin.value);
+  tin.selectionStart = undefined;
 } catch (e) {
   check('terminal.js: スタブ動作確認', false, String(e && e.stack || e));
 }
