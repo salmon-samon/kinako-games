@@ -24,8 +24,16 @@
   // パイプ（v1.8.0.0）：実行中だけ、通常の出力を画面に出さずここにためて
   // 次のコマンドに渡す。案内（dim）は本物のシェルの標準エラーと同じく画面に出す。
   var capture = null;
-  var pipeBusy = false;
+  var busyCount = 0;
+  // 連結（v1.8.1.0）の成否：案内（dim）が出たら失敗とみなす。ただし件数や
+  // 残り行数みたいな補足の案内（… / — で始まるもの、works の案内、
+  // diff/cmp の「ちがいはない」）は失敗ではない。
+  var cmdFailed = false;
   function print(text, cls) {
+    if (cls === 'dim' && text.indexOf('…') !== 0 && text.indexOf('— ') !== 0 &&
+        text.indexOf('open mizuatsume') !== 0 && text.indexOf('ちがいはない:') !== 0) {
+      cmdFailed = true;
+    }
     if (capture && cls !== 'dim') { capture.push(text); return; }
     var div = document.createElement('div');
     if (cls) div.className = cls;
@@ -99,6 +107,7 @@
     { keys: ['cmp'], line: '  cmp [-l] <ファイル> <ファイル>  2つのファイルをバイト単位で比べる（cmp notes.md version.js）' },
     { keys: ['tr'], line: '  tr [-ds] <文字> [<文字>] <ファイル>  文字を置き換える／消す／重なりを1つにする（tr a-z A-Z notes.md）' },
     { keys: ['|', 'パイプ'], line: '  <コマンド> | <コマンド>  パイプ：左の出力を右に渡す（例: sort notes.md | uniq）' },
+    { keys: [';', '&&', '連結'], line: '  <コマンド> ; <コマンド> / <コマンド> && <コマンド>  連結：順に実行／前が成功したときだけ次を実行' },
     { keys: ['open'], line: '  open <ページ>   ページを開く (top/about/works/log/notes/terminal/chess/mizuatsume/glass-break/drops)' },
     { keys: ['tab'], line: '  tab list        カスタムタブ一覧' },
     { keys: ['tab'], line: '  tab rm <名前>   カスタムタブを消す' },
@@ -1249,10 +1258,10 @@
   // 状態を変えるコマンド（cd/open/exit/clear/alias/unalias/tab/drop）と
   // 履歴展開（! や ^）はパイプの中では使えない。エイリアスは段ごとに1回だけ
   // 展開し、中身にパイプがあれば段としてつなげる。
-  function runPipeline(line) {
+  function runPipeline(line, onDone) {
     var usage = '使い方: <コマンド> | <コマンド>（例: sort notes.md | uniq）';
     var stages = line.split('|').map(function (s) { return s.trim(); });
-    if (stages.some(function (s) { return !s; })) { print(usage, 'dim'); return; }
+    if (stages.some(function (s) { return !s; })) { print(usage, 'dim'); if (onDone) onDone(false); return; }
     var expanded = [];
     stages.forEach(function (stage) {
       var parts = stage.split(/\s+/);
@@ -1266,15 +1275,15 @@
       }
     });
     stages = expanded;
-    if (stages.some(function (s) { return !s; })) { print(usage, 'dim'); return; }
+    if (stages.some(function (s) { return !s; })) { print(usage, 'dim'); if (onDone) onDone(false); return; }
     var forbidden = { cd: 1, open: 1, exit: 1, clear: 1, alias: 1, unalias: 1, tab: 1, drop: 1 };
     for (var i = 0; i < stages.length; i++) {
       var cmd = stages[i].split(/\s+/)[0].toLowerCase();
-      if (cmd[0] === '!' || cmd[0] === '^') { print('パイプの中では履歴展開は使えない: ' + stages[i], 'dim'); return; }
-      if (forbidden[cmd]) { print('そのコマンドはパイプでは使えない: ' + cmd, 'dim'); return; }
-      if (cmd !== 'echo' && !COMMANDS[cmd]) { print('コマンドが見つからない: ' + cmd + ' — help と打ってみて', 'dim'); return; }
+      if (cmd[0] === '!' || cmd[0] === '^') { print('パイプの中では履歴展開は使えない: ' + stages[i], 'dim'); if (onDone) onDone(false); return; }
+      if (forbidden[cmd]) { print('そのコマンドはパイプでは使えない: ' + cmd, 'dim'); if (onDone) onDone(false); return; }
+      if (cmd !== 'echo' && !COMMANDS[cmd]) { print('コマンドが見つからない: ' + cmd + ' — help と打ってみて', 'dim'); if (onDone) onDone(false); return; }
     }
-    pipeBusy = true;
+    busyCount++;
     var stdin = null;
     var idx = 0;
     function next() {
@@ -1282,10 +1291,18 @@
       var parts = stage.split(/\s+/);
       var cmd = parts[0].toLowerCase();
       var args = parts.slice(1);
+      // パイプライン全体の成否は最後の段で決まる（本物のシェルと同じ）。
+      cmdFailed = false;
       if (idx >= stages.length) {
         capture = null;
-        pipeBusy = false;
-        dispatch(cmd, args, stdin, null);
+        var pendingLast = dispatch(cmd, args, stdin, function () {
+          busyCount--;
+          if (onDone) onDone(!cmdFailed);
+        });
+        if (!pendingLast) {
+          busyCount--;
+          if (onDone) onDone(!cmdFailed);
+        }
         return;
       }
       capture = [];
@@ -1302,6 +1319,90 @@
     }
     next();
   }
+  // 連結（v1.8.1.0）：<コマンド> ; <コマンド> は順に実行し、
+  // <コマンド> && <コマンド> は前が成功したときだけ次を実行する。
+  // 成功・失敗は案内（dim）が出たかどうかで決める（補足の案内は除く。
+  // print のところに書いてある）。パイプラインの成否は最後の段で決まる。
+  // 連結の中では履歴展開は使えない。エイリアスは段ごとに1回だけ展開し、
+  // 中身に連結やパイプがあればそのまま実行する。alias の定義は行全体が
+  // 中身になるので、定義の中に ; や && や | を含められる。
+  function splitChain(line) {
+    var segments = [];
+    var cur = '';
+    var op = null;
+    for (var i = 0; i < line.length; i++) {
+      if (line[i] === ';') {
+        segments.push({ op: op, text: cur.trim() });
+        cur = '';
+        op = ';';
+      } else if (line[i] === '&' && line[i + 1] === '&') {
+        segments.push({ op: op, text: cur.trim() });
+        cur = '';
+        op = '&&';
+        i++;
+      } else {
+        cur += line[i];
+      }
+    }
+    segments.push({ op: op, text: cur.trim() });
+    return segments;
+  }
+  // 連結の1区画（パイプを含むこともある）を実行し、成否を onDone に渡す。
+  function execSegment(text, aliasDepth, onDone) {
+    var parts = text.split(/\s+/);
+    var cmd = parts[0].toLowerCase();
+    var args = parts.slice(1);
+    if (cmd !== 'alias' && text.indexOf('|') !== -1) { runPipeline(text, onDone); return; }
+    if (cmd[0] === '!' || cmd[0] === '^') {
+      print('連結やパイプの中では履歴展開は使えない: ' + text, 'dim');
+      onDone(false);
+      return;
+    }
+    if (aliasDepth === 0 && cmd !== 'alias' && cmd !== 'unalias') {
+      var aliased = loadAliases()[cmd];
+      if (aliased) {
+        execLineInternal(aliased + (args.length ? ' ' + args.join(' ') : ''), 1, onDone);
+        return;
+      }
+    }
+    cmdFailed = false;
+    if (cmd === 'echo') { print(args.join(' ')); onDone(true); return; }
+    if (!COMMANDS[cmd]) {
+      print('コマンドが見つからない: ' + cmd + ' — help と打ってみて', 'dim');
+      onDone(false);
+      return;
+    }
+    var pending = dispatch(cmd, args, null, function () { onDone(!cmdFailed); });
+    if (!pending) onDone(!cmdFailed);
+  }
+  // 連結を含む行を実行する（プロンプト表示と履歴は付けない。エイリアスの
+  // 中身と、run から連結の行を渡されたとき用）。
+  function execLineInternal(line, aliasDepth, onDone) {
+    var segments = splitChain(line);
+    if (segments.some(function (s) { return !s.text; })) {
+      print('使い方: <コマンド> ; <コマンド> / <コマンド> && <コマンド>', 'dim');
+      if (onDone) onDone(false);
+      return;
+    }
+    if (segments.length === 1) { execSegment(segments[0].text, aliasDepth, onDone || function () {}); return; }
+    busyCount++;
+    var idx = 0;
+    var prevOk = true;
+    function next() {
+      if (idx >= segments.length) {
+        busyCount--;
+        if (onDone) onDone(prevOk);
+        return;
+      }
+      var segment = segments[idx++];
+      if (segment.op === '&&' && !prevOk) { next(); return; }
+      execSegment(segment.text, aliasDepth, function (ok) {
+        prevOk = ok;
+        next();
+      });
+    }
+    next();
+  }
   function run(raw, fromAlias) {
     var line = raw.trim();
     print('kinako@glass:' + (cwd ? '/' + cwd : '~') + '$ ' + line, 'cmd');
@@ -1310,8 +1411,13 @@
     var parts = line.split(/\s+/);
     var cmd = parts[0].toLowerCase();
     var args = parts.slice(1);
-    // パイプ。alias の定義だけは中身にパイプを含められるよう、ここでは分けない。
-    if (cmd !== 'alias' && line.indexOf('|') !== -1) { runPipeline(line); return; }
+    // 連結。alias の定義だけは中身に ; や && や | を含められるよう、ここでは分けない。
+    if (cmd !== 'alias' && (line.indexOf(';') !== -1 || line.indexOf('&&') !== -1)) {
+      execLineInternal(line, 0, null);
+      return;
+    }
+    // パイプ。
+    if (cmd !== 'alias' && line.indexOf('|') !== -1) { runPipeline(line, null); return; }
     if (cmd === 'echo') { print(args.join(' ')); return; }
     // ^old^new: 直前のコマンドの old を new に置き換えてもう一度打つ（本物のシェルと同じ書き方）。
     // 末尾の ^ は省略できる。置き換えるのは最初の1か所だけ（本物のシェルと同じ）。
@@ -1431,7 +1537,7 @@
     else print('コマンドが見つからない: ' + cmd + ' — help と打ってみて', 'dim');
   }
   function submit() {
-    if (pipeBusy) { print('パイプの実行中…終わってから打ってね', 'dim'); return; }
+    if (busyCount > 0) { print('実行中…終わってから打ってね', 'dim'); return; }
     var v = input.value; input.value = ''; run(v); input.focus();
   }
   if (runBtn) runBtn.addEventListener('click', submit);
