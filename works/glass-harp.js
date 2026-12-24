@@ -202,6 +202,12 @@ var GlassHarp = (function () {
     var nextTarget = practiceTarget(song, next);
     return { ok: true, index: next, done: nextTarget === null, target: nextTarget };
   }
+  // 練習を最後まで弾けたときの一言。間違い0回ならノーミス、壊れた値は0回に倒す。
+  function practiceResult(misses) {
+    var n = Math.floor(+misses);
+    if (isNaN(n) || n < 0) n = 0;
+    return n === 0 ? 'ノーミスでできた！' : '間違い' + n + '回でできた！';
+  }
   return {
     MAX_DROPS: MAX_DROPS,
     MAX_RECORD: MAX_RECORD,
@@ -221,7 +227,8 @@ var GlassHarp = (function () {
     keyDrops: keyDrops,
     keyFor: keyFor,
     practiceTarget: practiceTarget,
-    practiceStep: practiceStep
+    practiceStep: practiceStep,
+    practiceResult: practiceResult
   };
 })();
 
@@ -326,6 +333,7 @@ if (typeof document !== 'undefined') {
     // 始めると練習は止まる（既存の競合の整理に合わせる）。
     var practiceSong = null;
     var practiceIndex = 0;
+    var practiceMisses = 0;
     var keyTimer = null; // キーボード演奏の表示を本当の水位に戻すタイマー（v1.7.4.0）
     function showLevel(atDrops) {
       water.style.height = (atDrops / GlassHarp.MAX_DROPS * 100) + '%';
@@ -374,17 +382,20 @@ if (typeof document !== 'undefined') {
       msgEl.textContent = '練習中：' + practiceSong.title + '（' + (practiceIndex + 1) + '/' +
         practiceSong.notes.length + '音目）次は ' + GlassHarp.noteNameFor(target) +
         '（' + target + '滴）' + (key ? '。キー ' + key.toUpperCase() + ' か' : '。') +
-        'グラスのクリックで弾いてね。';
+        'グラスのクリックで弾いてね。' +
+        (practiceMisses ? '（間違い' + practiceMisses + '回）' : '');
     }
     function stopPractice(finished) {
       if (!practiceSong) return;
       var title = practiceSong.title;
+      var misses = practiceMisses;
       practiceSong = null;
       practiceIndex = 0;
+      practiceMisses = 0;
       if (practiceBtn) practiceBtn.textContent = '練習する';
       if (songSel) songSel.disabled = recording || songPlaying;
       render();
-      if (finished) msgEl.textContent = 'できた！「' + title + '」を最後まで弾けた。本当の水位はそのまま。';
+      if (finished) msgEl.textContent = GlassHarp.practiceResult(misses) + '「' + title + '」を最後まで弾けた。本当の水位はそのまま。';
     }
     function startPractice() {
       if (recording) return;
@@ -393,6 +404,7 @@ if (typeof document !== 'undefined') {
       if (keyTimer !== null) { clearTimeout(keyTimer); keyTimer = null; }
       practiceSong = GlassHarp.songAt(songSel ? songSel.value : 0);
       practiceIndex = 0;
+      practiceMisses = 0;
       if (practiceBtn) practiceBtn.textContent = '練習を止める';
       if (songSel) songSel.disabled = true;
       renderPractice();
@@ -407,11 +419,12 @@ if (typeof document !== 'undefined') {
         renderPractice();
         return;
       }
-      // 間違えたら進まない。弾いた音を少し見せてから目標の表示に戻す。
+      // 間違えたら進まない。回数を数えて、弾いた音を少し見せてから目標の表示に戻す。
+      practiceMisses++;
       showLevel(playedDrops);
       msgEl.textContent = 'その音は ' + GlassHarp.noteNameFor(playedDrops) + '。次は ' +
         GlassHarp.noteNameFor(step.target) + '（' + step.target + '滴）だよ（' +
-        (practiceIndex + 1) + '/' + practiceSong.notes.length + '音目）。';
+        (practiceIndex + 1) + '/' + practiceSong.notes.length + '音目、間違い' + practiceMisses + '回）。';
       if (keyTimer !== null) clearTimeout(keyTimer);
       keyTimer = setTimeout(function () {
         keyTimer = null;

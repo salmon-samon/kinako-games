@@ -2299,6 +2299,7 @@ try {
   check('harp: 練習の目標は曲の音を順に返す・終わりは null', H.practiceTarget(song, 0) === 9 && H.practiceTarget(song, 2) === 2 && H.practiceTarget(song, 42) === null && H.practiceTarget(null, 0) === null && H.practiceTarget(song, -1) === null);
   check('harp: 練習は合えば進み間違えたら進まない', H.practiceStep(song, 0, 9).ok === true && H.practiceStep(song, 0, 9).index === 1 && H.practiceStep(song, 0, 0).ok === false && H.practiceStep(song, 0, 0).index === 0 && H.practiceStep(song, 0, 0).target === 9);
   check('harp: 練習の最後の音で終わりが分かる', H.practiceStep(song, 41, 9).done === true && H.practiceStep(song, 41, 9).target === null && H.practiceStep(frog, 27, 9).done === true);
+  check('harp: 練習の結果は間違い回数で言い分ける', H.practiceResult(0) === 'ノーミスでできた！' && H.practiceResult(3) === '間違い3回でできた！' && H.practiceResult(-1) === 'ノーミスでできた！' && H.practiceResult('x') === 'ノーミスでできた！');
   check('harp: 滴数からキーを返す（ホーム段優先・無い音は null）', H.keyFor(9) === 'd' && H.keyFor(0) === 'k' && H.keyFor(12) === 'a' && H.keyFor(24) === 'z' && H.keyFor(1) === null && H.keyFor(30) === null);
   const harpJs = readFileSync(harpJsPath, 'utf8');
   check('harp: トップのグラスと同じ保存キーを使う', harpJs.includes('kinako-drops') && harpJs.includes('kinako-drops-total'));
@@ -2447,9 +2448,9 @@ try {
   els.practice.handlers.click();
   check('harp: 練習を始めると次に叩く音が出る（本当の水位は変わらない）', els.practice.textContent === '練習を止める' && els.msg.textContent.includes('1/42音目') && els.msg.textContent.includes('次は C5') && els.msg.textContent.includes('キー D') && String(els.count.textContent) === '9' && hstore.get('kinako-drops') === '14' && els.songsel.disabled === true, els.msg.textContent);
   docHandlers.keydown({ key: 'k', preventDefault() {} });
-  check('harp: 練習で間違えたら進まない', els.msg.textContent.includes('その音は A5') && els.msg.textContent.includes('次は C5') && els.msg.textContent.includes('1/42音目'), els.msg.textContent);
+  check('harp: 練習で間違えたら進まない', els.msg.textContent.includes('その音は A5') && els.msg.textContent.includes('次は C5') && els.msg.textContent.includes('1/42音目') && els.msg.textContent.includes('間違い1回'), els.msg.textContent);
   docHandlers.keydown({ key: 'd', preventDefault() {} });
-  check('harp: 練習で合えば次へ進む', els.msg.textContent.includes('2/42音目') && els.msg.textContent.includes('次は C5'), els.msg.textContent);
+  check('harp: 練習で合えば次へ進み間違い回数は残る', els.msg.textContent.includes('2/42音目') && els.msg.textContent.includes('次は C5') && els.msg.textContent.includes('間違い1回'), els.msg.textContent);
   els.cup.handlers.click();
   check('harp: 練習はグラスのクリックでもなぞれる', els.msg.textContent.includes('3/42音目') && els.msg.textContent.includes('次は G5') && hstore.get('kinako-drops') === '14', els.msg.textContent);
   els.practice.handlers.click();
@@ -2458,7 +2459,7 @@ try {
   els.songsel.value = '1';
   els.practice.handlers.click();
   for (let i = 0; i < 28; i++) els.cup.handlers.click();
-  check('harp: 練習を最後まで行くと終わりが分かる', els.msg.textContent.includes('できた') && els.msg.textContent.includes('かえるのうた') && els.practice.textContent === '練習する' && String(els.count.textContent) === '14' && hstore.get('kinako-drops') === '14', els.msg.textContent);
+  check('harp: 練習を最後まで行くとノーミスで終わりが分かる', els.msg.textContent.includes('ノーミスでできた') && els.msg.textContent.includes('かえるのうた') && els.practice.textContent === '練習する' && String(els.count.textContent) === '14' && hstore.get('kinako-drops') === '14', els.msg.textContent);
   // 録音を始めると練習は止まり、録音中は練習を始められない
   els.songsel.value = '0';
   els.practice.handlers.click();
