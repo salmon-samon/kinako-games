@@ -208,6 +208,36 @@ var GlassHarp = (function () {
     if (isNaN(n) || n < 0) n = 0;
     return n === 0 ? 'ノーミスでできた！' : '間違い' + n + '回でできた！';
   }
+  // 練習のベスト記録（v1.8.9.0）：曲ごとの最少間違い回数。
+  // localStorage には {曲名: 間違い回数} の JSON で置く。壊れた値は捨てる。
+  function practiceBestLabel(misses) {
+    var n = Math.floor(+misses);
+    if (isNaN(n) || n < 0) n = 0;
+    return n === 0 ? 'ノーミス' : '間違い' + n + '回';
+  }
+  function parsePracticeBest(text) {
+    var best = {};
+    try {
+      var v = JSON.parse(text || '{}');
+      if (!v || typeof v !== 'object' || Array.isArray(v)) return best;
+      Object.keys(v).forEach(function (title) {
+        var n = Math.floor(+v[title]);
+        if (!isNaN(n) && n >= 0) best[title] = n;
+      });
+    } catch (e) {}
+    return best;
+  }
+  // 今回の結果をベストに反映する。戻り値は {best, updated} で、
+  // 元の best は書き換えない。初めてか、今までより少なければ更新。
+  function practiceBestAfter(best, title, misses) {
+    var next = {};
+    Object.keys(best || {}).forEach(function (t) { next[t] = best[t]; });
+    var n = Math.floor(+misses);
+    if (isNaN(n) || n < 0) n = 0;
+    var updated = !(title in next) || n < next[title];
+    if (updated) next[title] = n;
+    return { best: next, updated: updated };
+  }
   return {
     MAX_DROPS: MAX_DROPS,
     MAX_RECORD: MAX_RECORD,
@@ -228,7 +258,10 @@ var GlassHarp = (function () {
     keyFor: keyFor,
     practiceTarget: practiceTarget,
     practiceStep: practiceStep,
-    practiceResult: practiceResult
+    practiceResult: practiceResult,
+    practiceBestLabel: practiceBestLabel,
+    parsePracticeBest: parsePracticeBest,
+    practiceBestAfter: practiceBestAfter
   };
 })();
 
@@ -334,6 +367,10 @@ if (typeof document !== 'undefined') {
     var practiceSong = null;
     var practiceIndex = 0;
     var practiceMisses = 0;
+    // 練習のベスト記録は録音保存（kinako-harp-recording）とは別のキーに置く。
+    var BEST_KEY = 'kinako-harp-practice-best';
+    var practiceBest = {};
+    try { practiceBest = GlassHarp.parsePracticeBest(localStorage.getItem(BEST_KEY)); } catch (e) {}
     var keyTimer = null; // キーボード演奏の表示を本当の水位に戻すタイマー（v1.7.4.0）
     function showLevel(atDrops) {
       water.style.height = (atDrops / GlassHarp.MAX_DROPS * 100) + '%';
@@ -383,7 +420,9 @@ if (typeof document !== 'undefined') {
         practiceSong.notes.length + '音目）次は ' + GlassHarp.noteNameFor(target) +
         '（' + target + '滴）' + (key ? '。キー ' + key.toUpperCase() + ' か' : '。') +
         'グラスのクリックで弾いてね。' +
-        (practiceMisses ? '（間違い' + practiceMisses + '回）' : '');
+        (practiceMisses ? '（間違い' + practiceMisses + '回）' : '') +
+        (practiceSong.title in practiceBest ?
+          '（ベスト：' + GlassHarp.practiceBestLabel(practiceBest[practiceSong.title]) + '）' : '');
     }
     function stopPractice(finished) {
       if (!practiceSong) return;
@@ -395,7 +434,15 @@ if (typeof document !== 'undefined') {
       if (practiceBtn) practiceBtn.textContent = '練習する';
       if (songSel) songSel.disabled = recording || songPlaying;
       render();
-      if (finished) msgEl.textContent = GlassHarp.practiceResult(misses) + '「' + title + '」を最後まで弾けた。本当の水位はそのまま。';
+      if (finished) {
+        var after = GlassHarp.practiceBestAfter(practiceBest, title, misses);
+        practiceBest = after.best;
+        try { localStorage.setItem(BEST_KEY, JSON.stringify(practiceBest)); } catch (e) {}
+        msgEl.textContent = GlassHarp.practiceResult(misses) + '「' + title + '」を最後まで弾けた。' +
+          (after.updated ? 'ベスト更新！' :
+            '（ベスト：' + GlassHarp.practiceBestLabel(practiceBest[title]) + '）') +
+          '本当の水位はそのまま。';
+      }
     }
     function startPractice() {
       if (recording) return;

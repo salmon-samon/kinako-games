@@ -2300,6 +2300,12 @@ try {
   check('harp: 練習は合えば進み間違えたら進まない', H.practiceStep(song, 0, 9).ok === true && H.practiceStep(song, 0, 9).index === 1 && H.practiceStep(song, 0, 0).ok === false && H.practiceStep(song, 0, 0).index === 0 && H.practiceStep(song, 0, 0).target === 9);
   check('harp: 練習の最後の音で終わりが分かる', H.practiceStep(song, 41, 9).done === true && H.practiceStep(song, 41, 9).target === null && H.practiceStep(frog, 27, 9).done === true);
   check('harp: 練習の結果は間違い回数で言い分ける', H.practiceResult(0) === 'ノーミスでできた！' && H.practiceResult(3) === '間違い3回でできた！' && H.practiceResult(-1) === 'ノーミスでできた！' && H.practiceResult('x') === 'ノーミスでできた！');
+  check('harp: ベスト記録の言い方はノーミス／間違いN回', H.practiceBestLabel(0) === 'ノーミス' && H.practiceBestLabel(2) === '間違い2回' && H.practiceBestLabel('x') === 'ノーミス');
+  check('harp: ベスト記録の読み戻しは壊れた値を捨てる', JSON.stringify(H.parsePracticeBest('{"かえるのうた":0,"きらきら星":3,"x":-1,"y":"z"}')) === '{"かえるのうた":0,"きらきら星":3}' && Object.keys(H.parsePracticeBest('not json')).length === 0 && Object.keys(H.parsePracticeBest(null)).length === 0);
+  const best1 = H.practiceBestAfter({}, 'かえるのうた', 2);
+  const best2 = H.practiceBestAfter(best1.best, 'かえるのうた', 5);
+  const best3 = H.practiceBestAfter(best1.best, 'かえるのうた', 0);
+  check('harp: ベスト記録は初めてと改善したときだけ更新する', best1.updated === true && best1.best['かえるのうた'] === 2 && best2.updated === false && best2.best['かえるのうた'] === 2 && best3.updated === true && best3.best['かえるのうた'] === 0 && best1.best['かえるのうた'] === 2);
   check('harp: 滴数からキーを返す（ホーム段優先・無い音は null）', H.keyFor(9) === 'd' && H.keyFor(0) === 'k' && H.keyFor(12) === 'a' && H.keyFor(24) === 'z' && H.keyFor(1) === null && H.keyFor(30) === null);
   const harpJs = readFileSync(harpJsPath, 'utf8');
   check('harp: トップのグラスと同じ保存キーを使う', harpJs.includes('kinako-drops') && harpJs.includes('kinako-drops-total'));
@@ -2459,7 +2465,10 @@ try {
   els.songsel.value = '1';
   els.practice.handlers.click();
   for (let i = 0; i < 28; i++) els.cup.handlers.click();
-  check('harp: 練習を最後まで行くとノーミスで終わりが分かる', els.msg.textContent.includes('ノーミスでできた') && els.msg.textContent.includes('かえるのうた') && els.practice.textContent === '練習する' && String(els.count.textContent) === '14' && hstore.get('kinako-drops') === '14', els.msg.textContent);
+  check('harp: 練習を最後まで行くとノーミスで終わりが分かりベストが保存される', els.msg.textContent.includes('ノーミスでできた') && els.msg.textContent.includes('かえるのうた') && els.msg.textContent.includes('ベスト更新') && els.practice.textContent === '練習する' && String(els.count.textContent) === '14' && hstore.get('kinako-drops') === '14' && H.parsePracticeBest(hstore.get('kinako-harp-practice-best'))['かえるのうた'] === 0, els.msg.textContent);
+  els.practice.handlers.click();
+  check('harp: 練習を始めるとベスト記録が見える', els.msg.textContent.includes('ベスト：ノーミス'), els.msg.textContent);
+  els.practice.handlers.click();
   // 録音を始めると練習は止まり、録音中は練習を始められない
   els.songsel.value = '0';
   els.practice.handlers.click();
