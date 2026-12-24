@@ -2365,7 +2365,7 @@ try {
     getBoundingClientRect: () => ({ left: 0, width: 360 }) });
   const msandbox = {
     document: { getElementById: mel },
-    window: { addEventListener() {} },
+    window: { handlers: {}, addEventListener(ev, fn) { this.handlers[ev] = fn; } },
     localStorage: { getItem: (k) => (mstore.has(k) ? mstore.get(k) : null), setItem: (k, v) => mstore.set(k, String(v)) },
     requestAnimationFrame: () => {},
     Math, console,
@@ -2376,6 +2376,13 @@ try {
     check('mizuatsume: 保存済みベストが HUD に出る',
       String(mels.best.textContent) === '12' && String(mels.clears.textContent) === '2',
       `best=${mels.best.textContent} clears=${mels.clears.textContent}`);
+    mels.start.handlers.click();
+    mels.pause.handlers.click();
+    check('mizuatsume: 一時停止ボタンで止まる', mels.pause.textContent === '再開' && mels.msg.textContent.includes('一時停止中'), mels.msg.textContent);
+    msandbox.window.handlers.keydown({ key: 'p' });
+    check('mizuatsume: P キーで再開する', mels.pause.textContent === '一時停止' && mels.msg.textContent.includes('再開'), mels.msg.textContent);
+    msandbox.window.handlers.keydown({ key: 'Escape' });
+    check('mizuatsume: Esc でも一時停止する', mels.pause.textContent === '再開', mels.pause.textContent);
   } catch (e) {
     check('mizuatsume: スタブ動作確認', false, String(e && e.stack || e));
   }
@@ -2395,7 +2402,7 @@ try {
     getContext: () => gctx, width: 360, height: 480,
     getBoundingClientRect: () => ({ left: 0, width: 360 }) });
   const gsandbox = {
-    document: { getElementById: gel, addEventListener() {} },
+    document: { getElementById: gel, hidden: false, handlers: {}, addEventListener(ev, fn) { this.handlers[ev] = fn; } },
     localStorage: { getItem: (k) => (gstore.has(k) ? gstore.get(k) : null), setItem: (k, v) => gstore.set(k, String(v)) },
     requestAnimationFrame: () => {},
     Math, console,
@@ -2405,6 +2412,31 @@ try {
     check('glass-break: 保存済みベストが HUD に出る',
       String(gels.best.textContent) === '120' && String(gels.bestlevel.textContent) === '3',
       `best=${gels.best.textContent} level=${gels.bestlevel.textContent}`);
+    // 一時停止（v1.8.16.0）
+    check('glass-break: 一時停止ボタンがある', gbHtml.includes('id="pause"'));
+    gels.pause.handlers.click();
+    check('glass-break: スタート前は一時停止しない', !String(gels.msg.textContent).includes('一時停止中'), gels.msg.textContent);
+    gels.start.handlers.click();
+    gels.pause.handlers.click();
+    check('glass-break: ボタンで止まって再開表示になる',
+      String(gels.msg.textContent).includes('一時停止中') && gels.pause.textContent === '再開',
+      `msg=${gels.msg.textContent} btn=${gels.pause.textContent}`);
+    gsandbox.document.handlers.keydown({ key: 'p' });
+    check('glass-break: Pキーで再開できる',
+      String(gels.msg.textContent).includes('再開！') && gels.pause.textContent === '一時停止',
+      `msg=${gels.msg.textContent} btn=${gels.pause.textContent}`);
+    gsandbox.document.hidden = true;
+    gsandbox.document.handlers.visibilitychange();
+    check('glass-break: タブを離れると自動で止まる',
+      String(gels.msg.textContent).includes('一時停止中') && gels.pause.textContent === '再開',
+      `msg=${gels.msg.textContent} btn=${gels.pause.textContent}`);
+    gels.start.handlers.click();
+    gels.pause.handlers.click();
+    check('glass-break: 一時停止ボタンで止まる', gels.pause.textContent === '再開' && gels.msg.textContent.includes('一時停止中'), gels.msg.textContent);
+    gsandbox.document.handlers.keydown({ key: 'p' });
+    check('glass-break: P キーで再開する', gels.pause.textContent === '一時停止' && gels.msg.textContent.includes('再開'), gels.msg.textContent);
+    gsandbox.document.handlers.keydown({ key: 'Escape' });
+    check('glass-break: Esc でも一時停止する', gels.pause.textContent === '再開', gels.pause.textContent);
   } catch (e) {
     check('glass-break: スタブ動作確認', false, String(e && e.stack || e));
   }

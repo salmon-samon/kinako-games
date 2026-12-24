@@ -20,6 +20,7 @@
 <canvas id="game" width="360" height="480"></canvas>
 <div id="msg">←→キーかドラッグで動いて、水色のしずくを集めよう。赤いしずくは墨汁、避けてね。</div>
 <button id="start">スタート</button>
+<button id="pause" disabled>一時停止</button>
 <a href="glass-break.html" style="color:#7fd4ff;font-size:13px;margin-top:6px;">きなこのガラスブレイク →</a>
 <script>
 "use strict";
@@ -29,6 +30,7 @@ const scoreEl = document.getElementById("score");
 const lifeEl = document.getElementById("life");
 const msgEl = document.getElementById("msg");
 const startBtn = document.getElementById("start");
+const pauseBtn = document.getElementById("pause");
 const bestEl = document.getElementById("best");
 const clearsEl = document.getElementById("clears");
 
@@ -61,8 +63,14 @@ const GOAL = 30;
 
 let kinako = { x: W / 2, y: H - 70, w: 64, h: 76, vx: 0 };
 let drops = [];
-let score = 0, life = 3, frame = 0, running = false, finished = false;
+let score = 0, life = 3, frame = 0, running = false, finished = false, paused = false;
 let keys = {};
+let stepScheduled = false;
+function scheduleStep() {
+  if (stepScheduled) return;
+  stepScheduled = true;
+  requestAnimationFrame(() => { stepScheduled = false; step(); });
+}
 
 function reset() {
   kinako.x = W / 2; kinako.vx = 0;
@@ -132,7 +140,7 @@ function drawDrop(d) {
 }
 
 function step() {
-  if (!running) return;
+  if (!running || paused) return;
   frame++;
   if (keys["ArrowLeft"]) kinako.vx -= 0.7;
   if (keys["ArrowRight"]) kinako.vx += 0.7;
@@ -168,27 +176,46 @@ function step() {
     msgEl.textContent = "満タン！ きなこは水でいっぱいになった。クリア 🎉" + (finishBest(true) ? " ベスト更新！" : "");
     startBtn.textContent = "もう一回";
     startBtn.style.display = "";
+    pauseBtn.disabled = true;
   } else if (life <= 0) {
     running = false; finished = true;
     msgEl.textContent = "ゲームオーバー… あと " + (GOAL - score) + " 滴だった。" + (finishBest(false) ? " ベスト更新！" : "");
     startBtn.textContent = "もう一回";
     startBtn.style.display = "";
+    pauseBtn.disabled = true;
   } else {
-    requestAnimationFrame(step);
+    scheduleStep();
   }
 }
+
+// 一時停止（v1.8.16.0）：ボタンか P／Esc キーで止めて、再開で続きから。
+// 止まっている間は step が回らないので、しずくもきなこも動かない。
+function togglePause() {
+  if (!running) return;
+  paused = !paused;
+  pauseBtn.textContent = paused ? "再開" : "一時停止";
+  msgEl.textContent = paused ? "一時停止中。ボタンか P／Esc で再開。" : "再開！";
+  if (!paused) scheduleStep();
+}
+pauseBtn.addEventListener("click", togglePause);
 
 startBtn.addEventListener("click", () => {
   reset();
   running = true;
+  paused = false;
+  pauseBtn.disabled = false;
+  pauseBtn.textContent = "一時停止";
   startBtn.style.display = "none";
   msgEl.textContent = "スタート！";
   ctx.clearRect(0, 0, W, H);
   drawKinako();
-  requestAnimationFrame(step);
+  scheduleStep();
 });
 
-window.addEventListener("keydown", e => { keys[e.key] = true; });
+window.addEventListener("keydown", e => {
+  keys[e.key] = true;
+  if (!e.repeat && (e.key === "p" || e.key === "P" || e.key === "Escape")) togglePause();
+});
 window.addEventListener("keyup", e => { keys[e.key] = false; });
 
 let dragging = false;
