@@ -17,7 +17,7 @@
 </head>
 <body>
 <h1>きなこのガラスブレイク</h1>
-<div id="hud">🏆 <span id="score">0</span> &nbsp; ❤️ <span id="life">3</span> &nbsp; ステージ <span id="level">1</span></div>
+<div id="hud">🏆 <span id="score">0</span> &nbsp; ❤️ <span id="life">3</span> &nbsp; ステージ <span id="level">1</span> &nbsp; ベスト <span id="best">0</span> 点（ステージ <span id="bestlevel">1</span>）</div>
 <canvas id="game" width="360" height="480"></canvas>
 <div id="msg">ガラスの板を全部割ろう。バーは←→キーかドラッグで動くよ。</div>
 <button id="start">スタート</button>
@@ -31,6 +31,26 @@ const lifeEl = document.getElementById("life");
 const levelEl = document.getElementById("level");
 const msgEl = document.getElementById("msg");
 const startBtn = document.getElementById("start");
+const bestEl = document.getElementById("best");
+const bestLevelEl = document.getElementById("bestlevel");
+
+// ベスト記録（v1.8.15.0）：最高スコアと到達ステージを localStorage に残す。
+// みずあつめ（kinako-mizuatsume-best 等）とは別のキー。スコアが伸びた
+// その場で保存するので、途中でリスタートしても記録は残る。
+const BEST_KEY = "kinako-glass-break-best", LEVEL_KEY = "kinako-glass-break-level";
+let bestUpdated = false;
+function readNum(key) {
+  try { const v = parseInt(localStorage.getItem(key), 10); return isNaN(v) || v < 0 ? 0 : v; }
+  catch (e) { return 0; }
+}
+function writeNum(key, value) {
+  try { localStorage.setItem(key, String(value)); } catch (e) {}
+}
+function showBest() {
+  bestEl.textContent = readNum(BEST_KEY);
+  bestLevelEl.textContent = Math.max(1, readNum(LEVEL_KEY));
+}
+showBest();
 
 const W = canvas.width, H = canvas.height;
 const ROWS = 5, COLS = 6;
@@ -157,6 +177,7 @@ function step() {
       b.alive = false;
       score += 10;
       scoreEl.textContent = score;
+      if (score > readNum(BEST_KEY)) { writeNum(BEST_KEY, score); bestUpdated = true; showBest(); }
       ball.vy *= -1;
       break;
     }
@@ -166,6 +187,7 @@ function step() {
   if (blocks.every(b => !b.alive)) {
     level++;
     levelEl.textContent = level;
+    if (level > readNum(LEVEL_KEY)) { writeNum(LEVEL_KEY, level); showBest(); }
     msgEl.textContent = "ステージクリア！ 次はボールが速くなるよ。";
     buildBlocks(); resetBall();
   }
@@ -176,7 +198,7 @@ function step() {
     lifeEl.textContent = life;
     if (life <= 0) {
       running = false; finished = true;
-      msgEl.textContent = "ゲームオーバー… スコア " + score + " 点。もう一度？";
+      msgEl.textContent = "ゲームオーバー… スコア " + score + " 点。" + (bestUpdated ? " ベスト更新！" : "") + " もう一度？";
       startBtn.textContent = "もう一度";
     } else {
       msgEl.textContent = "落としちゃった… あと " + life + " 回。";
@@ -203,6 +225,7 @@ canvas.addEventListener("pointerdown", e => { pointerMove(e.clientX); canvas.set
 canvas.addEventListener("pointermove", e => { if (e.buttons) pointerMove(e.clientX); });
 
 startBtn.addEventListener("click", () => {
+  bestUpdated = false;
   reset(true);
   running = true;
   msgEl.textContent = "ガラスの板を全部割ろう！";

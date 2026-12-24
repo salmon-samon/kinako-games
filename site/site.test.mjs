@@ -2381,6 +2381,35 @@ try {
   }
 }
 
+// ===== 11.6: ガラスブレイクのベスト記録（v1.8.15.0） =====
+{
+  const gbHtml = readFileSync(resolve(worksDir, 'glass-break.html'), 'utf8');
+  check('glass-break: HUD にベストと到達ステージがある', gbHtml.includes('id="best"') && gbHtml.includes('id="bestlevel"'));
+  check('glass-break: ベスト記録の保存キーは既存と衝突しない',
+    gbHtml.includes('kinako-glass-break-best') && gbHtml.includes('kinako-glass-break-level'));
+  const gstore = new Map([['kinako-glass-break-best', '120'], ['kinako-glass-break-level', '3']]);
+  const gels = {};
+  const gctx = new Proxy({}, { get: (t, k) => (k === 'createRadialGradient' ? () => ({ addColorStop() {} }) : () => {}), set: () => true });
+  const gel = (id) => (gels[id] ||= { textContent: '', style: {}, handlers: {},
+    addEventListener(ev, fn) { this.handlers[ev] = fn; },
+    getContext: () => gctx, width: 360, height: 480,
+    getBoundingClientRect: () => ({ left: 0, width: 360 }) });
+  const gsandbox = {
+    document: { getElementById: gel, addEventListener() {} },
+    localStorage: { getItem: (k) => (gstore.has(k) ? gstore.get(k) : null), setItem: (k, v) => gstore.set(k, String(v)) },
+    requestAnimationFrame: () => {},
+    Math, console,
+  };
+  try {
+    vm.runInNewContext(gbHtml.match(/<script>([\s\S]*)<\/script>/)[1], gsandbox);
+    check('glass-break: 保存済みベストが HUD に出る',
+      String(gels.best.textContent) === '120' && String(gels.bestlevel.textContent) === '3',
+      `best=${gels.best.textContent} level=${gels.bestlevel.textContent}`);
+  } catch (e) {
+    check('glass-break: スタブ動作確認', false, String(e && e.stack || e));
+  }
+}
+
 // ===== 12: グラスハープ（v1.7.0.0） =====
 const harpHtmlPath = resolve(worksDir, 'glass-harp.html');
 const harpJsPath = resolve(worksDir, 'glass-harp.js');
