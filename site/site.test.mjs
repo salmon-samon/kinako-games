@@ -1939,6 +1939,35 @@ try {
   re4.i.value = 'history'; re4.i.fire('keydown', { key: 'Enter', preventDefault() {} });
   check('terminal: 壊れた履歴の保存値は捨てて起動できる',
     re4.text().includes('  1  history') && store4.get('kinako-terminal-history') === '["history"]', re4.text());
+  // Altキー（v1.8.14.0）：Alt+. の引数呼び出しと Alt+B/F/Backspace の単語移動・削除
+  const alt = (key, code) => tin.fire('keydown', { key, code, altKey: true, preventDefault() {} });
+  for (const c of ['echo yank-alpha', 'echo yank-beta']) {
+    tin.value = c; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  }
+  tin.value = 'echo '; tin.selectionStart = 5; alt('.', 'Period');
+  check('terminal: Alt+. で直前の引数が入る', tin.value === 'echo yank-beta' && tin.selectionStart === 14, tin.value);
+  alt('.', 'Period');
+  check('terminal: Alt+. をもう一度でその前の引数に置き換わる', tin.value === 'echo yank-alpha', tin.value);
+  tin.fire('keydown', { key: 'x', preventDefault() {} }); // 他のキーで続きは最初に戻る
+  tin.selectionStart = tin.value.length; alt('.', 'Period');
+  check('terminal: 他のキーのあとの Alt+. は直前の引数から', tin.value === 'echo yank-alphayank-beta', tin.value);
+  tin.value = 'cat notes.md'; tin.selectionStart = 12; alt('b', 'KeyB');
+  check('terminal: Alt+B で単語の頭へ（md の頭）', tin.selectionStart === 10, String(tin.selectionStart));
+  alt('b', 'KeyB');
+  check('terminal: Alt+B をもう一度で notes の頭へ', tin.selectionStart === 4, String(tin.selectionStart));
+  alt('f', 'KeyF');
+  check('terminal: Alt+F で単語の終わりへ（notes の終わり）', tin.selectionStart === 9, String(tin.selectionStart));
+  alt('f', 'KeyF');
+  check('terminal: Alt+F をもう一度で md の終わりへ', tin.selectionStart === 12, String(tin.selectionStart));
+  alt('Backspace', 'Backspace');
+  check('terminal: Alt+Backspace で前の単語だけ消す', tin.value === 'cat notes.' && tin.selectionStart === 10, tin.value);
+  alt('Backspace', 'Backspace');
+  check('terminal: Alt+Backspace をもう一度で notes まで消す', tin.value === 'cat ' && tin.selectionStart === 4, tin.value);
+  tin.value = 'echo '; tin.selectionStart = 5;
+  tin.fire('keydown', { key: '.', code: 'Period', altKey: true, metaKey: true, preventDefault() {} });
+  check('terminal: Cmd+Alt+. は引数呼び出しにならない', tin.value === 'echo ', tin.value);
+  tin.value = 'help'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: help に Alt+. がある', outText().includes('Alt+. 直前の引数を呼び出す'), outText());
   tin.selectionStart = undefined;
 } catch (e) {
   check('terminal.js: スタブ動作確認', false, String(e && e.stack || e));

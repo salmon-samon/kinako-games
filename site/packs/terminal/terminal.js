@@ -125,7 +125,7 @@
     { keys: ['tr'], line: '  tr [-ds] <文字> [<文字>] <ファイル>  文字を置き換える／消す／重なりを1つにする（tr a-z A-Z notes.md）' },
     { keys: ['|', 'パイプ'], line: '  <コマンド> | <コマンド>  パイプ：左の出力を右に渡す（例: sort notes.md | uniq）' },
     { keys: [';', '&&', '||', '連結'], line: '  <コマンド> ; <コマンド> / <コマンド> && <コマンド> / <コマンド> || <コマンド>  連結：順に実行／前が成功したときだけ／前が失敗したときだけ次を実行' },
-    { keys: ['キー', '行編集'], line: '  Tab 補完 / ↑↓ 履歴 / Ctrl+A 先頭へ / Ctrl+E 末尾へ / Ctrl+K カーソルから末尾まで消す / Ctrl+U 先頭からカーソルまで消す / Ctrl+W 前の単語を消す / Ctrl+L 画面クリア / Ctrl+R 履歴をさかのぼって検索（もう一度で古い方へ・Esc で取り消し） / Ctrl+C 入力中の行を取り消す' },
+    { keys: ['キー', '行編集'], line: '  Tab 補完 / ↑↓ 履歴 / Ctrl+A 先頭へ / Ctrl+E 末尾へ / Ctrl+K カーソルから末尾まで消す / Ctrl+U 先頭からカーソルまで消す / Ctrl+W 前の単語を消す / Ctrl+L 画面クリア / Ctrl+R 履歴をさかのぼって検索（もう一度で古い方へ・Esc で取り消し） / Ctrl+C 入力中の行を取り消す / Alt+. 直前の引数を呼び出す（もう一度でその前の引数） / Alt+B/F 単語の前後へ / Alt+Backspace 前の単語を消す' },
     { keys: ['open'], line: '  open <ページ>   ページを開く (top/about/works/log/notes/terminal/chess/mizuatsume/glass-break/drops)' },
     { keys: ['tab'], line: '  tab list        カスタムタブ一覧' },
     { keys: ['tab'], line: '  tab rm <名前>   カスタムタブを消す' },
@@ -1718,7 +1718,57 @@
     search = null; input.placeholder = '';
     input.value = ''; histIdx = history.length; setCursor(0);
   }
+  // Altキー（v1.8.14.0）：本物のシェル（readline）と同じ Alt+. / Alt+B / Alt+F /
+  // Alt+Backspace。Alt+. は直前のコマンドの最後の単語をカーソル位置に入れ、
+  // 続けて押すとその前、その前の引数に置き換わる（他のキーを打つと最初に戻る）。
+  // 単語は英数字と _ の並び（notes.md なら notes と md が別の単語）。
+  // Mac では Alt 併用で e.key が記号に化けるので、e.code も見る。
+  var yank = null; // { idx, start, len } Alt+. の続き具合
+  function altKey(e) {
+    if (!e.altKey || e.ctrlKey || e.metaKey) return false;
+    var code = String(e.code || '');
+    var key;
+    if (code.indexOf('Key') === 0) key = code.slice(3).toLowerCase();
+    else if (code === 'Period') key = '.';
+    else if (code === 'Backspace') key = 'backspace';
+    else key = String(e.key).toLowerCase();
+    var pos = typeof input.selectionStart === 'number' ? input.selectionStart : input.value.length;
+    var wordChar = function (ch) { return /[A-Za-z0-9_]/.test(ch); };
+    if (key === '.') {
+      var idx = yank ? yank.idx - 1 : history.length - 1;
+      if (idx < 0) return true; // これ以上古い履歴はない
+      var parts = history[idx].trim().split(/\s+/);
+      var arg = parts[parts.length - 1];
+      if (yank) {
+        input.value = input.value.slice(0, yank.start) + arg + input.value.slice(yank.start + yank.len);
+        yank = { idx: idx, start: yank.start, len: arg.length };
+      } else {
+        input.value = input.value.slice(0, pos) + arg + input.value.slice(pos);
+        yank = { idx: idx, start: pos, len: arg.length };
+      }
+      setCursor(yank.start + arg.length);
+      return true;
+    }
+    if (key === 'b' || key === 'backspace') {
+      var i = pos;
+      while (i > 0 && !wordChar(input.value[i - 1])) i--;
+      while (i > 0 && wordChar(input.value[i - 1])) i--;
+      if (key === 'b') setCursor(i);
+      else { input.value = input.value.slice(0, i) + input.value.slice(pos); setCursor(i); }
+      return true;
+    }
+    if (key === 'f') {
+      var j = pos;
+      while (j < input.value.length && !wordChar(input.value[j])) j++;
+      while (j < input.value.length && wordChar(input.value[j])) j++;
+      setCursor(j);
+      return true;
+    }
+    return false;
+  }
   input.addEventListener('keydown', function (e) {
+    // Alt+. 以外のキーは、引数呼び出しの続きを最初に戻す
+    if (!(e.altKey && (String(e.key) === '.' || e.code === 'Period'))) yank = null;
     if (e.ctrlKey && !e.metaKey && !e.altKey && String(e.key).toLowerCase() === 'c') {
       e.preventDefault(); cancelLine(); return;
     }
@@ -1726,6 +1776,7 @@
     if (e.ctrlKey && !e.metaKey && !e.altKey && editKey(String(e.key).toLowerCase())) {
       e.preventDefault(); return;
     }
+    if (altKey(e)) { e.preventDefault(); return; }
     if (e.key === 'Enter') { submit(); return; }
     if (e.key === 'Tab') { e.preventDefault(); complete(); return; }
     if (e.key === 'ArrowUp') {
@@ -1741,6 +1792,6 @@
   out.addEventListener('click', function () { input.focus(); });
   print('きなこのターミナル — 拡張パック v1.0.0', 'ok');
   print('サイト内専用の疑似ターミナル。OSのシェルではないので、できるのはサイト内操作だけ。', 'dim');
-  print('help と打つと使えるコマンドが出る。Tab で補完、↑↓ で履歴、Ctrl+R で履歴検索、Ctrl+A/E/K/U/W で行編集、Ctrl+C で取り消し。', 'dim');
+  print('help と打つと使えるコマンドが出る。Tab で補完、↑↓ で履歴、Ctrl+R で履歴検索、Ctrl+A/E/K/U/W で行編集、Ctrl+C で取り消し、Alt+. で直前の引数。', 'dim');
   input.focus();
 })();
