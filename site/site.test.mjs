@@ -1884,6 +1884,61 @@ try {
   check('terminal: 空の行でも Ctrl+C で ^C が残る', tin.value === '' && newOut(before).includes('$ ^C'), newOut(before));
   tin.value = 'help'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
   check('terminal: help に Ctrl+C 取り消しがある', outText().includes('Ctrl+C 入力中の行を取り消す'), outText());
+  // 履歴の保存（v1.8.12.0）：打ったコマンドが localStorage に残り、開き直してもさかのぼれる
+  const savedHist = JSON.parse(tstore.get('kinako-terminal-history') || '[]');
+  check('terminal: 履歴が localStorage に保存される',
+    savedHist.includes('echo rsearch-alpha-one') && savedHist[savedHist.length - 1] === 'help' && !savedHist.includes('echo cancelme'),
+    JSON.stringify(savedHist.slice(-3)));
+  check('terminal: help の history に開き直しても残るとある', outText().includes('開き直しても残る'), outText());
+  // 開き直しを再現する：保存済み履歴のある状態で terminal.js をもう一度動かす
+  const reopen = (store) => {
+    const o = termEl('term-out'), i = termEl('term-in'), r = termEl('term-run'), f = termEl('footer');
+    f.textContent = `${SITE_NAME} v${VERSION}`;
+    const sb = {
+      document: {
+        getElementById: id => ({ 'term-out': o, 'term-in': i, 'term-run': r })[id] || null,
+        createElement: () => termEl(''),
+        querySelector: sel => (sel === 'footer' ? f : null),
+      },
+      localStorage: {
+        getItem: k => (store.has(k) ? store.get(k) : null),
+        setItem: (k, v) => store.set(k, String(v)),
+      },
+      location: {}, setTimeout: () => 0,
+      fetch: function () { return stubFetch('fail'); },
+    };
+    vm.createContext(sb);
+    vm.runInContext(readFileSync(resolve(packDir, 'terminal.js'), 'utf8'), sb, { filename: 'terminal.js' });
+    return { o, i, text: () => o.children.map(c => c.textContent).join('\n') };
+  };
+  const store2 = new Map([['kinako-terminal-history', JSON.stringify(['echo old-one', 'version', 'echo old-two', 42, ''])], ['kinako-drops', '7'], ['kinako-drops-total', '42']]);
+  const re = reopen(store2);
+  re.i.fire('keydown', { key: 'ArrowUp', preventDefault() {} });
+  check('terminal: 開き直した直後の↑で保存済み履歴の最後が出る', re.i.value === 'echo old-two', re.i.value);
+  re.i.fire('keydown', { key: 'ArrowUp', preventDefault() {} });
+  check('terminal: ↑をもう一度でその前が出る', re.i.value === 'version', re.i.value);
+  re.i.value = 'history'; re.i.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: 保存済み履歴が番号付きで出て壊れた値は捨てられる',
+    re.text().includes('  1  echo old-one') && re.text().includes('  3  echo old-two') && re.text().includes('  4  history'), re.text());
+  re.i.value = 'history -d 1'; re.i.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: history -d の削除も保存される',
+    JSON.parse(store2.get('kinako-terminal-history'))[0] === 'version', store2.get('kinako-terminal-history'));
+  re.i.value = 'history -c'; re.i.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: history -c で保存済み履歴も消える', store2.get('kinako-terminal-history') === '[]', store2.get('kinako-terminal-history'));
+  // 上限200件：205件保存されていても直近200件だけ読み、打つたびに古い方から落ちる
+  const many = Array.from({ length: 205 }, (_, n) => 'echo cmd' + (n + 1));
+  const store3 = new Map([['kinako-terminal-history', JSON.stringify(many)], ['kinako-drops', '7'], ['kinako-drops-total', '42']]);
+  const re3 = reopen(store3);
+  re3.i.value = 'history'; re3.i.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: 履歴は直近200件まで',
+    re3.text().includes('  1  echo cmd7') && re3.text().includes('  200  history') && JSON.parse(store3.get('kinako-terminal-history')).length === 200,
+    re3.text().split('\n').slice(-3).join(' / '));
+  // 壊れた保存値でも起動できて、打てば上書きされる
+  const store4 = new Map([['kinako-terminal-history', 'not json'], ['kinako-drops', '7'], ['kinako-drops-total', '42']]);
+  const re4 = reopen(store4);
+  re4.i.value = 'history'; re4.i.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: 壊れた履歴の保存値は捨てて起動できる',
+    re4.text().includes('  1  history') && store4.get('kinako-terminal-history') === '["history"]', re4.text());
   tin.selectionStart = undefined;
 } catch (e) {
   check('terminal.js: スタブ動作確認', false, String(e && e.stack || e));

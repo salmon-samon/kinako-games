@@ -60,6 +60,23 @@
     } catch (e) { return {}; }
   }
   function saveAliases(a) { localStorage.setItem('kinako-aliases', JSON.stringify(a)); }
+  // 履歴（v1.8.12.0）：打ったコマンドを localStorage に保存して、開き直しても
+  // ↑↓・Ctrl+R・!n でさかのぼれるようにする（本物のシェルの履歴ファイルと同じ）。
+  // 直近200件まで。壊れた保存値は捨てる。保存に失敗してもターミナルは止めない。
+  var HISTORY_KEY = 'kinako-terminal-history';
+  var HISTORY_MAX = 200;
+  function loadHistory() {
+    try {
+      var v = JSON.parse(localStorage.getItem(HISTORY_KEY) || '[]');
+      if (!Array.isArray(v)) return [];
+      return v.filter(function (h) { return typeof h === 'string' && h.trim(); }).slice(-HISTORY_MAX);
+    } catch (e) { return []; }
+  }
+  function saveHistory() {
+    try { localStorage.setItem(HISTORY_KEY, JSON.stringify(history.slice(-HISTORY_MAX))); } catch (e) {}
+  }
+  history = loadHistory();
+  histIdx = history.length;
   // help の一覧と help <コマンド> の両方で使う、コマンドごとの使い方1行。
   // keys は呼び名（別名・履歴展開の書き方も含む）、line は help 一覧に出す行そのもの。
   var HELP = [
@@ -71,7 +88,7 @@
     { keys: ['drop'], line: '  drop            グラスにしずくを1滴ためる' },
     { keys: ['log'], line: '  log [all]       最近のサイトのログ（all で全部）' },
     { keys: ['notes'], line: '  notes           ノートの見出し一覧' },
-    { keys: ['history'], line: '  history [-c] [n]  打ったコマンドの一覧（-c で履歴を消す・-d <n> で n 番目を消す・n で直近 n 件だけ）' },
+    { keys: ['history'], line: '  history [-c] [n]  打ったコマンドの一覧（-c で履歴を消す・-d <n> で n 番目を消す・n で直近 n 件だけ・開き直しても残る）' },
     { keys: ['!n', '!<番号>'], line: '  !<番号>        history の番号のコマンドをもう一度打つ' },
     { keys: ['!!'], line: '  !!              直前のコマンドをもう一度打つ' },
     { keys: ['!-n', '!-<n>'], line: '  !-<n>          n 個前に打ったコマンドをもう一度打つ' },
@@ -293,13 +310,14 @@
     // history -d n は n 番目の1件だけ消す（本物のシェルと同じ書き方）。
     // 番号は消したあと詰まる。自分自身（history -d n の行）を指す番号なら自分が消える。
     history: function (args) {
-      if (args[0] === '-c') { history = []; histIdx = 0; print('履歴を消した', 'ok'); return; }
+      if (args[0] === '-c') { history = []; histIdx = 0; saveHistory(); print('履歴を消した', 'ok'); return; }
       if (args[0] === '-d') {
         if (!args[1] || !/^\d+$/.test(args[1]) || parseInt(args[1], 10) < 1) { print('使い方: history / history -c / history -d <n> / history <n>', 'dim'); return; }
         var d = parseInt(args[1], 10);
         if (d > history.length) { print('その番号のコマンドはない: history -d ' + d + '（1〜' + history.length + '）', 'dim'); return; }
         var removed = history.splice(d - 1, 1)[0];
         histIdx = history.length;
+        saveHistory();
         print('消した: ' + d + ' ' + removed, 'ok');
         return;
       }
@@ -1415,7 +1433,10 @@
     var line = raw.trim();
     print('kinako@glass:' + (cwd ? '/' + cwd : '~') + '$ ' + line, 'cmd');
     if (!line) return;
-    history.push(line); histIdx = history.length;
+    history.push(line);
+    if (history.length > HISTORY_MAX) history.splice(0, history.length - HISTORY_MAX);
+    histIdx = history.length;
+    saveHistory();
     var parts = line.split(/\s+/);
     var cmd = parts[0].toLowerCase();
     var args = parts.slice(1);
