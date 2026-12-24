@@ -2461,6 +2461,10 @@ try {
   const hrefs = [...indexHtml.matchAll(/href="\.\.\/works\/([^"]+\.html)"/g)].map(m => m[1]);
   check('top: トップの作品リンク先が全部実在する', hrefs.length > 0 && hrefs.every(f => existsSync(resolve(worksDir, f))),
     `hrefs=${hrefs.join(',')}`);
+  check('works: グラスハープの説明が今の中身に追いついている',
+    worksHtml.includes('お手本3曲') && worksHtml.includes('練習モード') && worksHtml.includes('録音・保存') && worksHtml.includes('キーボードでも弾けて'));
+  check('works: ターミナルの行があり説明が今の中身に追いついている',
+    worksHtml.includes('href="packs/terminal/terminal.html">ターミナル</a>') && worksHtml.includes('パイプ・連結') && worksHtml.includes('Tab補完'));
   check('top: index.html にインラインstyle無し', !indexHtml.includes('style="'));
 }
 
