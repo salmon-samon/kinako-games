@@ -1834,6 +1834,36 @@ try {
   check('terminal: help に行編集キーがある', outText().includes('Ctrl+W 前の単語を消す'), outText());
   ctrl('l');
   check('terminal: Ctrl+L で画面を消す', tout.textContent === '', JSON.stringify(tout.textContent));
+  // 履歴検索（v1.8.10.0）：Ctrl+R の reverse-i-search
+  const type = (text) => { for (const ch of text) tin.fire('keydown', { key: ch, preventDefault() {} }); };
+  for (const c of ['echo rsearch-alpha-one', 'echo rsearch-beta-two', 'echo rsearch-alpha-three']) {
+    tin.value = c; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  }
+  tin.value = ''; ctrl('r'); type('alpha');
+  check('terminal: Ctrl+R で打った文字を含む直近の履歴が出る',
+    tin.value === 'echo rsearch-alpha-three' && tin.placeholder.includes('alpha'), tin.value + '/' + tin.placeholder);
+  ctrl('r');
+  check('terminal: Ctrl+R をもう一度で古い方の履歴へ', tin.value === 'echo rsearch-alpha-one', tin.value);
+  ctrl('r');
+  check('terminal: 古い方が無ければ今の履歴のまま', tin.value === 'echo rsearch-alpha-one', tin.value);
+  tin.fire('keydown', { key: 'Backspace', preventDefault() {} });
+  check('terminal: 検索中の Backspace は検索語を1文字戻す（表示はそのまま）',
+    tin.value === 'echo rsearch-alpha-one' && tin.placeholder.includes('alph'), tin.value + '/' + tin.placeholder);
+  tin.fire('keydown', { key: 'Escape', preventDefault() {} });
+  check('terminal: Esc で検索を取り消して元の入力に戻る', tin.value === '' && tin.placeholder === '', tin.value + '/' + tin.placeholder);
+  tin.value = 'beta'; ctrl('r');
+  check('terminal: 検索を始めたときの入力が最初の検索語になる', tin.value === 'echo rsearch-beta-two', tin.value);
+  before = tout.children.length;
+  tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: 検索中に Enter でその履歴を実行する',
+    newOut(before).endsWith('\nrsearch-beta-two') && tin.placeholder === '', newOut(before));
+  tin.value = 'echo keepme'; ctrl('r');
+  check('terminal: 見つからない検索語では入力が空で failed と出る',
+    tin.value === '' && tin.placeholder.includes('failed'), tin.value + '/' + tin.placeholder);
+  ctrl('g');
+  check('terminal: Ctrl+G でも検索を取り消して元の入力に戻る', tin.value === 'echo keepme' && tin.placeholder === '', tin.value);
+  tin.value = 'help'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: help に Ctrl+R 履歴検索がある', outText().includes('Ctrl+R 履歴をさかのぼって検索'), outText());
   tin.selectionStart = undefined;
 } catch (e) {
   check('terminal.js: スタブ動作確認', false, String(e && e.stack || e));

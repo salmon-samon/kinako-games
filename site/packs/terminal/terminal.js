@@ -108,7 +108,7 @@
     { keys: ['tr'], line: '  tr [-ds] <文字> [<文字>] <ファイル>  文字を置き換える／消す／重なりを1つにする（tr a-z A-Z notes.md）' },
     { keys: ['|', 'パイプ'], line: '  <コマンド> | <コマンド>  パイプ：左の出力を右に渡す（例: sort notes.md | uniq）' },
     { keys: [';', '&&', '||', '連結'], line: '  <コマンド> ; <コマンド> / <コマンド> && <コマンド> / <コマンド> || <コマンド>  連結：順に実行／前が成功したときだけ／前が失敗したときだけ次を実行' },
-    { keys: ['キー', '行編集'], line: '  Tab 補完 / ↑↓ 履歴 / Ctrl+A 先頭へ / Ctrl+E 末尾へ / Ctrl+K カーソルから末尾まで消す / Ctrl+U 先頭からカーソルまで消す / Ctrl+W 前の単語を消す / Ctrl+L 画面クリア' },
+    { keys: ['キー', '行編集'], line: '  Tab 補完 / ↑↓ 履歴 / Ctrl+A 先頭へ / Ctrl+E 末尾へ / Ctrl+K カーソルから末尾まで消す / Ctrl+U 先頭からカーソルまで消す / Ctrl+W 前の単語を消す / Ctrl+L 画面クリア / Ctrl+R 履歴をさかのぼって検索（もう一度で古い方へ・Esc で取り消し）' },
     { keys: ['open'], line: '  open <ページ>   ページを開く (top/about/works/log/notes/terminal/chess/mizuatsume/glass-break/drops)' },
     { keys: ['tab'], line: '  tab list        カスタムタブ一覧' },
     { keys: ['tab'], line: '  tab rm <名前>   カスタムタブを消す' },
@@ -1545,6 +1545,7 @@
     else print('コマンドが見つからない: ' + cmd + ' — help と打ってみて', 'dim');
   }
   function submit() {
+    if (typeof endSearch === 'function') endSearch(false);
     if (busyCount > 0) { print('実行中…終わってから打ってね', 'dim'); return; }
     var v = input.value; input.value = ''; run(v); input.focus();
   }
@@ -1628,7 +1629,68 @@
     if (key === 'l') { out.textContent = ''; return true; }
     return false;
   }
+  // 履歴検索（v1.8.10.0）：Ctrl+R で reverse-i-search。打った文字を含む
+  // 直近のコマンドが入力欄に出て、検索語は placeholder に出す（bash と同じ形）。
+  // もう一度 Ctrl+R で古い方へ、Backspace で検索語を1文字戻し、
+  // Enter でそのまま実行、Esc / Ctrl+G で元の入力に戻す。
+  // 検索を始めたときの入力はそのまま最初の検索語になる。
+  var search = null; // { query, idx, original }
+  function searchFrom(fromIdx) {
+    var q = search.query.toLowerCase();
+    for (var i = Math.min(fromIdx, history.length - 1); i >= 0; i--) {
+      if (history[i].toLowerCase().indexOf(q) !== -1) { search.idx = i; return history[i]; }
+    }
+    search.idx = -1; return '';
+  }
+  function showSearch() {
+    input.placeholder = (search.idx === -1 && search.query ? '(failed reverse-i-search)`' : '(reverse-i-search)`') +
+      search.query + "':";
+  }
+  function startSearch() {
+    search = { query: input.value, idx: history.length - 1, original: input.value };
+    input.value = search.query ? searchFrom(history.length - 1) : '';
+    if (!search.query) search.idx = history.length;
+    showSearch(); setCursor(input.value.length);
+  }
+  function endSearch(restore) {
+    if (!search) return;
+    if (restore) input.value = search.original;
+    search = null; input.placeholder = ''; setCursor(input.value.length);
+  }
+  function searchKey(e) {
+    var key = String(e.key);
+    if (e.ctrlKey && !e.metaKey && !e.altKey && key.toLowerCase() === 'r') {
+      e.preventDefault();
+      if (!search) startSearch();
+      else if (search.idx > 0) {
+        var prevIdx = search.idx, older = searchFrom(search.idx - 1);
+        if (older) input.value = older; else search.idx = prevIdx; // 古い方が無ければ今のまま
+        showSearch(); setCursor(input.value.length);
+      }
+      return true;
+    }
+    if (!search) return false;
+    if (key === 'Escape' || (e.ctrlKey && key.toLowerCase() === 'g')) {
+      e.preventDefault(); endSearch(true); return true;
+    }
+    if (key === 'Enter') { endSearch(false); return false; } // そのまま submit へ
+    if (key === 'Backspace') {
+      e.preventDefault();
+      search.query = search.query.slice(0, -1);
+      input.value = search.query ? searchFrom(search.idx === -1 ? history.length - 1 : search.idx) : '';
+      if (!search.query) search.idx = history.length;
+      showSearch(); setCursor(input.value.length); return true;
+    }
+    if (!e.ctrlKey && !e.metaKey && !e.altKey && key.length === 1) {
+      e.preventDefault();
+      search.query += key;
+      input.value = searchFrom(search.idx >= history.length ? history.length - 1 : search.idx);
+      showSearch(); setCursor(input.value.length); return true;
+    }
+    endSearch(false); return false; // Tab・↑↓・行編集などは検索を終えて通常処理へ
+  }
   input.addEventListener('keydown', function (e) {
+    if (searchKey(e)) return;
     if (e.ctrlKey && !e.metaKey && !e.altKey && editKey(String(e.key).toLowerCase())) {
       e.preventDefault(); return;
     }
@@ -1647,6 +1709,6 @@
   out.addEventListener('click', function () { input.focus(); });
   print('きなこのターミナル — 拡張パック v1.0.0', 'ok');
   print('サイト内専用の疑似ターミナル。OSのシェルではないので、できるのはサイト内操作だけ。', 'dim');
-  print('help と打つと使えるコマンドが出る。Tab で補完、↑↓ で履歴、Ctrl+A/E/K/U/W で行編集。', 'dim');
+  print('help と打つと使えるコマンドが出る。Tab で補完、↑↓ で履歴、Ctrl+R で履歴検索、Ctrl+A/E/K/U/W で行編集。', 'dim');
   input.focus();
 })();
