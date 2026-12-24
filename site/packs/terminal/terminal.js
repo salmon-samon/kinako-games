@@ -103,6 +103,7 @@
     { keys: ['which'], line: '  which <名前>...  名前がエイリアスか組み込みコマンドかを調べる（例: which g）' },
     { keys: ['cal'], line: '  cal [年 月]    カレンダー（きょうの日は [ ] で囲む）' },
     { keys: ['omikuji'], line: '  omikuji         おみくじを1回引く' },
+    { keys: ['seq'], line: '  seq [最初 [増分]] 最後  数の並びを1行ずつ出す（seq 5 / seq 2 4 / seq 0 2 10 / seq 5 -1 1）' },
     { keys: ['cd'], line: '  cd <場所>      場所を移動する（cd / cd works / cd ..）' },
     { keys: ['pwd'], line: '  pwd           いまいる場所' },
     { keys: ['ls'], line: '  ls [場所]       サイトの中身を一覧する（場所を付けないと今いる場所）' },
@@ -413,6 +414,32 @@
       while (r >= weights[i]) { r -= weights[i]; i++; }
       var f = fortunes[i];
       print('おみくじ: ' + f.name + ' — ' + f.note, 'ok');
+    },
+    // seq: 数の並びを1行ずつ出す（本物のシェルと同じ書き方）。
+    // seq <最後> / seq <最初> <最後> / seq <最初> <増分> <最後>。
+    // 最初と増分の既定は1なので、下向きは seq 5 -1 1 のように増分を書く
+    // （seq 5 1 は何も出ない）。小数も使えて、表示の桁は入力のいちばん細かい桁に合わせる。
+    // パイプの左に置くと sort / tac / head などにそのまま渡せる（seq 5 | tac）。
+    // ブラウザが固まらないよう、出す数が10000を超えるときは出さずに案内する。
+    seq: function (args) {
+      var usage = '使い方: seq <最後> / seq <最初> <最後> / seq <最初> <増分> <最後>（例: seq 5 / seq 2 4 / seq 0 2 10）';
+      if (args.length < 1 || args.length > 3) { print(usage, 'dim'); return false; }
+      var nums = args.map(function (a) { return Number(a); });
+      if (nums.some(function (n) { return !isFinite(n); })) { print(usage, 'dim'); return false; }
+      var first = 1, step = 1, last;
+      if (args.length === 1) { last = nums[0]; }
+      else if (args.length === 2) { first = nums[0]; last = nums[1]; }
+      else { first = nums[0]; step = nums[1]; last = nums[2]; }
+      if (step === 0) { print('seq: 増分は0にできないよ', 'dim'); return false; }
+      var decimals = 0;
+      args.forEach(function (a) {
+        var dot = a.indexOf('.');
+        if (dot >= 0) decimals = Math.max(decimals, a.length - dot - 1);
+      });
+      var count = Math.floor((last - first) / step + 1e-9) + 1;
+      if (count <= 0) return; // 向きが合わないときは何も出さない（本物と同じ）
+      if (count > 10000) { print('seq: 多すぎるよ（' + count + '個）。10000個までにしてね', 'dim'); return false; }
+      for (var i = 0; i < count; i++) print((first + i * step).toFixed(decimals));
     },
     // cd: 場所を移動する（本物のシェルと同じ書き方）。cd だけ・cd / ならトップへ。
     // 移動できたら何も出さない（本物のシェルと同じ）。pwd や ls で確かめられる。
