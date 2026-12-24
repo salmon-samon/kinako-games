@@ -671,7 +671,7 @@ try {
   check('terminal: help omikuji は使い方だけ出す', outText().includes('omikuji         おみくじを1回引く'), outText());
   // seq: 数の並びを1行ずつ出す（最初と増分の既定は1、下向きは増分を書く）
   tin.value = 'help'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
-  check('terminal: help に seq がある', outText().includes('seq [最初 [増分]] 最後'), outText());
+  check('terminal: help に seq がある', outText().includes('seq [-w] [最初 [増分]] 最後'), outText());
   before = tout.children.length;
   tin.value = 'seq 5'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
   check('terminal: seq 5 は1から5まで出す', newOut(before).split('\n').slice(1).join('\n') === '1\n2\n3\n4\n5', newOut(before));
@@ -697,6 +697,23 @@ try {
   check('terminal: seq は引数なしだと使い方の案内', outText().includes('使い方: seq'), outText());
   tin.value = 'seq abc'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
   check('terminal: seq abc は使い方の案内', outText().includes('使い方: seq'), outText());
+  before = tout.children.length;
+  tin.value = 'seq -w 8 10'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: seq -w 8 10 は桁をそろえる', newOut(before).split('\n').slice(1).join('\n') === '08\n09\n10', newOut(before));
+  before = tout.children.length;
+  tin.value = 'seq -w -2 2'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: seq -w は負数でも符号のあとに0を入れる', newOut(before).split('\n').slice(1).join('\n') === '-2\n-1\n00\n01\n02', newOut(before));
+  before = tout.children.length;
+  tin.value = 'seq -w -10 -8'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: seq -w -10 -8 は -10 -09 -08', newOut(before).split('\n').slice(1).join('\n') === '-10\n-09\n-08', newOut(before));
+  before = tout.children.length;
+  tin.value = 'seq -w 9.5 0.5 11'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: seq -w は小数でも桁をそろえる', newOut(before).split('\n').slice(1).join('\n') === '09.5\n10.0\n10.5\n11.0', newOut(before));
+  before = tout.children.length;
+  tin.value = 'seq -w -1 0.5 1'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: seq -w は負の小数でも本物と同じ', newOut(before).split('\n').slice(1).join('\n') === '-1.0\n-0.5\n00.0\n00.5\n01.0', newOut(before));
+  tin.value = 'seq -x 5'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: seq の知らないオプションは使い方の案内', outText().includes('使い方: seq'), outText());
   tin.value = 'seq 1 0 5'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
   check('terminal: seq の増分0は案内', outText().includes('増分は0にできない'), outText());
   tin.value = 'seq 99999'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
@@ -704,7 +721,7 @@ try {
   tin.value = 'which seq'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
   check('terminal: which seq は組み込みコマンド', outText().includes('seq: 組み込みコマンド'), outText());
   tin.value = 'help seq'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
-  check('terminal: help seq は使い方だけ出す', outText().includes('seq [最初 [増分]] 最後'), outText());
+  check('terminal: help seq は使い方だけ出す', outText().includes('seq [-w] [最初 [増分]] 最後'), outText());
   tin.value = 'which cal'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
   check('terminal: which cal は組み込みコマンド', outText().includes('cal: 組み込みコマンド'), outText());
   tin.value = 'help cal'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });

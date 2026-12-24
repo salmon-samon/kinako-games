@@ -103,7 +103,7 @@
     { keys: ['which'], line: '  which <名前>...  名前がエイリアスか組み込みコマンドかを調べる（例: which g）' },
     { keys: ['cal'], line: '  cal [年 月]    カレンダー（きょうの日は [ ] で囲む）' },
     { keys: ['omikuji'], line: '  omikuji         おみくじを1回引く' },
-    { keys: ['seq'], line: '  seq [最初 [増分]] 最後  数の並びを1行ずつ出す（seq 5 / seq 2 4 / seq 0 2 10 / seq 5 -1 1）' },
+    { keys: ['seq'], line: '  seq [-w] [最初 [増分]] 最後  数の並びを1行ずつ出す（seq 5 / seq 2 4 / seq 0 2 10 / seq 5 -1 1 / seq -w 8 10 は 08 09 10）' },
     { keys: ['cd'], line: '  cd <場所>      場所を移動する（cd / cd works / cd ..）' },
     { keys: ['pwd'], line: '  pwd           いまいる場所' },
     { keys: ['ls'], line: '  ls [場所]       サイトの中身を一覧する（場所を付けないと今いる場所）' },
@@ -422,7 +422,15 @@
     // パイプの左に置くと sort / tac / head などにそのまま渡せる（seq 5 | tac）。
     // ブラウザが固まらないよう、出す数が10000を超えるときは出さずに案内する。
     seq: function (args) {
-      var usage = '使い方: seq <最後> / seq <最初> <最後> / seq <最初> <増分> <最後>（例: seq 5 / seq 2 4 / seq 0 2 10）';
+      var usage = '使い方: seq [-w] <最後> / seq [-w] <最初> <最後> / seq [-w] <最初> <増分> <最後>（例: seq 5 / seq 2 4 / seq 0 2 10 / seq -w 8 10）';
+      // -w（--equal-width、v1.8.19.0）：いちばん幅の広い数に合わせて 0 で桁をそろえる。
+      // 負数は符号のあとに 0 を入れる（seq -w -2 2 は -2 -1 00 01 02、本物と同じ）。
+      var equalWidth = false;
+      args = args.filter(function (a) {
+        if (a === '-w' || a === '--equal-width') { equalWidth = true; return false; }
+        return true;
+      });
+      if (args.some(function (a) { return /^-[a-zA-Z]/.test(a); })) { print(usage, 'dim'); return false; }
       if (args.length < 1 || args.length > 3) { print(usage, 'dim'); return false; }
       var nums = args.map(function (a) { return Number(a); });
       if (nums.some(function (n) { return !isFinite(n); })) { print(usage, 'dim'); return false; }
@@ -439,7 +447,21 @@
       var count = Math.floor((last - first) / step + 1e-9) + 1;
       if (count <= 0) return; // 向きが合わないときは何も出さない（本物と同じ）
       if (count > 10000) { print('seq: 多すぎるよ（' + count + '個）。10000個までにしてね', 'dim'); return false; }
-      for (var i = 0; i < count; i++) print((first + i * step).toFixed(decimals));
+      var width = 0;
+      if (equalWidth) {
+        width = Math.max(first.toFixed(decimals).length,
+          (first + (count - 1) * step).toFixed(decimals).length);
+      }
+      for (var i = 0; i < count; i++) {
+        var text = (first + i * step).toFixed(decimals);
+        if (width && text.length < width) {
+          var sign = text[0] === '-' ? '-' : '';
+          var body = sign ? text.slice(1) : text;
+          while (sign.length + body.length < width) body = '0' + body;
+          text = sign + body;
+        }
+        print(text);
+      }
     },
     // cd: 場所を移動する（本物のシェルと同じ書き方）。cd だけ・cd / ならトップへ。
     // 移動できたら何も出さない（本物のシェルと同じ）。pwd や ls で確かめられる。
