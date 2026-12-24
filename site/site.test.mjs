@@ -2204,7 +2204,7 @@ if (existsSync(harpHtmlPath)) {
   check('harp: glass-harp.html にインラインstyle無し', !hhtml.includes('style="'));
   check('harp: glass-harp.html が glass-harp.js を読む', hhtml.includes('src="glass-harp.js"'));
   check('harp: glass-harp.html にグラス・水位・音名・ボタンがある', hhtml.includes('id="cup"') && hhtml.includes('id="water"') && hhtml.includes('id="count"') && hhtml.includes('id="note"') && hhtml.includes('id="freq"') && hhtml.includes('id="drop"') && hhtml.includes('id="drink"') && hhtml.includes('id="rec"') && hhtml.includes('id="play"') && hhtml.includes('id="clear"') && hhtml.includes('id="song"') && hhtml.includes('id="practice"') && hhtml.includes('id="recmsg"'));
-  check('harp: glass-harp.html にお手本の曲の選択欄がある', hhtml.includes('id="songsel"') && hhtml.includes('きらきら星') && hhtml.includes('かえるのうた'));
+  check('harp: glass-harp.html にお手本の曲の選択欄がある', hhtml.includes('id="songsel"') && hhtml.includes('きらきら星') && hhtml.includes('かえるのうた') && hhtml.includes('メリーさんのひつじ'));
   check('harp: glass-harp.html にキーボード演奏の案内がある', hhtml.includes('id="keys"') && hhtml.includes('A S D F G H J K') && hhtml.includes('Z X C V B N M ,'));
   check('harp: glass-harp.html にゲーム一覧への戻り先がある', hhtml.includes('../site/works.html'));
 }
@@ -2260,9 +2260,14 @@ try {
   check('harp: お手本の段取りは拍どおり（2拍のソの次は960ms後・最後は46拍目）', splan[0].delayMs === 0 && splan[7].delayMs === splan[6].delayMs + 960 && splan[41].delayMs === 46 * song.beatMs, JSON.stringify([splan[6], splan[7], splan[41]]));
   const frog = H.SONGS[1];
   const fplan = H.songPlan(frog);
-  check('harp: お手本2曲目はかえるのうた28音・全部0〜30滴', H.SONGS.length === 2 && frog.title === 'かえるのうた' && fplan.length === 28 && fplan.every(s => s.drops >= 0 && s.drops <= 30), `title=${frog.title} notes=${fplan.length}`);
+  check('harp: お手本2曲目はかえるのうた28音・全部0〜30滴', H.SONGS.length === 3 && frog.title === 'かえるのうた' && fplan.length === 28 && fplan.every(s => s.drops >= 0 && s.drops <= 30), `title=${frog.title} notes=${fplan.length}`);
   check('harp: かえるのうたの頭はドレミファミレド・最後もド', fplan.slice(0, 7).map(s => H.noteNameFor(s.drops)).join(' ') === 'C5 D5 E5 F5 E5 D5 C5' && H.noteNameFor(fplan[27].drops) === 'C5', fplan.slice(0, 7).map(s => H.noteNameFor(s.drops)).join(' '));
   check('harp: songAt は番号で選び範囲外は最初の曲', H.songAt(1).title === 'かえるのうた' && H.songAt('1').title === 'かえるのうた' && H.songAt(99).title === 'きらきら星' && H.songAt(-1).title === 'きらきら星' && H.songAt('x').title === 'きらきら星');
+  const mary = H.SONGS[2];
+  const mplan = H.songPlan(mary);
+  check('harp: お手本3曲目はメリーさんのひつじ26音・全部0〜30滴でキーでも弾ける', mary.title === 'メリーさんのひつじ' && mplan.length === 26 && mplan.every(s2 => s2.drops >= 0 && s2.drops <= 30 && H.keyFor(s2.drops) !== null), `title=${mary.title} notes=${mplan.length}`);
+  check('harp: メリーさんのひつじの頭はミレドレミミミ・最後はド', mplan.slice(0, 7).map(s2 => H.noteNameFor(s2.drops)).join(' ') === 'E5 D5 C5 D5 E5 E5 E5' && H.noteNameFor(mplan[25].drops) === 'C5', mplan.slice(0, 7).map(s2 => H.noteNameFor(s2.drops)).join(' '));
+  check('harp: songAt(2) はメリーさんのひつじ', H.songAt(2).title === 'メリーさんのひつじ' && H.songAt('2').title === 'メリーさんのひつじ');
   check('harp: 壊れた曲の段取りは空・範囲外の音は収める', H.songPlan(null).length === 0 && H.songPlan({}).length === 0 && H.songPlan({ beatMs: 100, notes: [[99, 1], 'x', [-1, 0]] }).map(s => s.drops).join(',') === '30,0');
   // キーボード演奏（v1.7.4.0）
   check('harp: ホーム段 A〜K は A4〜A5 の音階', 'asdfghjk'.split('').map(k => H.noteNameFor(H.keyDrops(k))).join(' ') === 'A4 B4 C5 D5 E5 F5 G5 A5', 'asdfghjk'.split('').map(k => H.noteNameFor(H.keyDrops(k))).join(' '));
@@ -2384,6 +2389,17 @@ try {
   check('harp: かえるのうたを選んで聴ける・演奏中は選択欄が無効', els.msg.textContent.includes('かえるのうた') && els.songsel.disabled === true, els.msg.textContent);
   timers.filter(t => t.ms !== 600).sort((a, b) => a.ms - b.ms).forEach(t => t.fn());
   check('harp: かえるのうたは28音鳴って終わると水位表示と選択欄が戻る', oscs.length === oscsBeforeFrog + 28 * 4 && String(els.count.textContent) === '14' && els.songsel.disabled === false && hstore.get('kinako-drops') === '14', `oscs=${oscs.length - oscsBeforeFrog} count=${els.count.textContent}`);
+  // お手本3曲目：メリーさんのひつじも選んで聴けて、練習でも選べる
+  els.songsel.value = '2';
+  const oscsBeforeMary = oscs.length;
+  timers.length = 0;
+  els.song.handlers.click();
+  check('harp: メリーさんのひつじを選んで聴ける・演奏中は選択欄が無効', els.msg.textContent.includes('メリーさんのひつじ') && els.songsel.disabled === true, els.msg.textContent);
+  timers.filter(t => t.ms !== 600).sort((a, b) => a.ms - b.ms).forEach(t => t.fn());
+  check('harp: メリーさんのひつじは26音鳴って終わると水位表示と選択欄が戻る', oscs.length === oscsBeforeMary + 26 * 4 && String(els.count.textContent) === '14' && els.songsel.disabled === false && hstore.get('kinako-drops') === '14', `oscs=${oscs.length - oscsBeforeMary} count=${els.count.textContent}`);
+  els.practice.handlers.click();
+  check('harp: メリーさんのひつじで練習を始めると次は E5（キー G）', els.msg.textContent.includes('メリーさんのひつじ') && els.msg.textContent.includes('1/26音目') && els.msg.textContent.includes('次は E5') && els.msg.textContent.includes('キー G') && hstore.get('kinako-drops') === '14', els.msg.textContent);
+  els.practice.handlers.click();
   els.songsel.value = '0';
   // キーボード演奏：K（A5）で鳴って表示だけ0滴に寄り、本当の水位は変わらない。少ししたら戻る
   const oscsBeforeKey = oscs.length;
