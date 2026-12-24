@@ -19,7 +19,7 @@ var Drops = (function () {
     return {
       x: W / 2, vx: 0, drops: [],
       score: 0, life: START_LIFE, frame: 0,
-      running: false, finished: false, result: '',
+      running: false, finished: false, paused: false, result: '',
       message: '←→キーか a/d、ドラッグ、◀ ▶ボタンで動いて、水色のしずくを集めよう。墨汁（赤）は避けてね。15滴でクリア。',
       spawnIn: 20
     };
@@ -43,7 +43,7 @@ var Drops = (function () {
     });
   }
   function step(s, opts) {
-    if (!s.running || s.finished) return;
+    if (!s.running || s.finished || s.paused) return;
     opts = opts || {};
     s.frame++;
     s.x = clampX(s.x + s.vx);
@@ -84,6 +84,14 @@ var Drops = (function () {
   // ベスト記録まわりの純粋な計算（localStorage の読み書きは DOM 側）。
   // bestScore: 今までのベストと今回のスコアの大きい方。
   // clearCount: クリアのときだけ回数が 1 増える。
+  // 一時停止（v1.8.17.0）：みずあつめ／ガラスブレイクと同じ形。
+  // 止まっている間は step が進まない。スタート前と終了後は切り替わらない。
+  function togglePause(s) {
+    if (!s.running || s.finished) return s.paused;
+    s.paused = !s.paused;
+    s.message = s.paused ? '一時停止中。ボタンか P／Esc で再開。' : '再開！';
+    return s.paused;
+  }
   function bestScore(prev, score) { return Math.max(+prev || 0, +score || 0); }
   function clearCount(prev, result) { return (+prev || 0) + (result === 'clear' ? 1 : 0); }
   // ---- 描画（キャンバス専用。テストでは呼ばない） ----
@@ -135,7 +143,7 @@ var Drops = (function () {
     CATCH_Y: CATCH_Y, BOTTOM_Y: BOTTOM_Y,
     newState: newState, reset: reset, spawnDrop: spawnDrop,
     step: step, setMove: setMove, setX: setX, draw: draw,
-    bestScore: bestScore, clearCount: clearCount
+    bestScore: bestScore, clearCount: clearCount, togglePause: togglePause
   };
 })();
 
@@ -150,6 +158,7 @@ if (typeof document !== 'undefined') {
     var bestEl = document.getElementById('best');
     var clearsEl = document.getElementById('clears');
     var startBtn = document.getElementById('start');
+    var pauseBtn = document.getElementById('pause');
     var leftBtn = document.getElementById('left');
     var rightBtn = document.getElementById('right');
     var s = Drops.newState();
@@ -171,7 +180,7 @@ if (typeof document !== 'undefined') {
       scoreEl.textContent = s.score;
       lifeEl.textContent = s.life;
       if (msgEl.textContent !== s.message) msgEl.textContent = s.message;
-      if (s.finished) startBtn.textContent = 'もう一度';
+      if (s.finished) { startBtn.textContent = 'もう一度'; if (pauseBtn) pauseBtn.disabled = true; }
       // 終わった瞬間に一度だけベスト記録を更新する
       if (s.finished && !wasFinished) {
         writeNum(BEST_KEY, Drops.bestScore(readNum(BEST_KEY), s.score));
@@ -190,9 +199,19 @@ if (typeof document !== 'undefined') {
       Drops.reset(s);
       s.running = true;
       startBtn.textContent = 'はじめから';
+      if (pauseBtn) { pauseBtn.disabled = false; pauseBtn.textContent = '一時停止'; }
       syncHud();
     }
     startBtn.addEventListener('click', start);
+    function togglePause() {
+      Drops.togglePause(s);
+      if (pauseBtn) pauseBtn.textContent = s.paused ? '再開' : '一時停止';
+      syncHud();
+    }
+    if (pauseBtn) pauseBtn.addEventListener('click', togglePause);
+    document.addEventListener('visibilitychange', function () {
+      if (document.hidden && s.running && !s.finished && !s.paused) togglePause();
+    });
     function bindHold(btn, dir) {
       btn.addEventListener('pointerdown', function (e) { e.preventDefault(); Drops.setMove(s, dir); });
       btn.addEventListener('pointerup', function () { Drops.setMove(s, 0); });
@@ -203,6 +222,7 @@ if (typeof document !== 'undefined') {
     document.addEventListener('keydown', function (e) {
       if (e.key === 'ArrowLeft' || e.key === 'a') { Drops.setMove(s, -1); e.preventDefault(); }
       else if (e.key === 'ArrowRight' || e.key === 'd') { Drops.setMove(s, 1); e.preventDefault(); }
+      else if (!e.repeat && (e.key === 'p' || e.key === 'P' || e.key === 'Escape')) togglePause();
     });
     document.addEventListener('keyup', function (e) {
       if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'ArrowRight' || e.key === 'd') Drops.setMove(s, 0);

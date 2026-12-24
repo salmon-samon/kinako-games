@@ -2345,6 +2345,14 @@ try {
   check('drops: ベストは今までの最大', D.bestScore(7, 10) === 10 && D.bestScore(12, 5) === 12 && D.bestScore(0, 0) === 0 && D.bestScore(undefined, 4) === 4, `best(7,10)=${D.bestScore(7, 10)} best(12,5)=${D.bestScore(12, 5)}`);
   check('drops: クリア回数はクリアのときだけ増える', D.clearCount(2, 'clear') === 3 && D.clearCount(2, 'over') === 2 && D.clearCount(undefined, 'clear') === 1, `clear(2,clear)=${D.clearCount(2, 'clear')} clear(2,over)=${D.clearCount(2, 'over')}`);
   check('drops: drops.js にベスト記録の保存キーがある', readFileSync(dropsJsPath, 'utf8').includes('kinako-drops-best') && readFileSync(dropsJsPath, 'utf8').includes('kinako-drops-clears'));
+  check('drops: drops.html に一時停止ボタンがある', readFileSync(dropsHtmlPath, 'utf8').includes('id="pause"'));
+  const ps = D.newState();
+  check('drops: スタート前は一時停止にならない', D.togglePause(ps) === false && ps.paused === false);
+  ps.running = true;
+  D.step(ps, { spawn: false });
+  const frameBeforePause = ps.frame;
+  check('drops: 一時停止すると step が進まない', D.togglePause(ps) === true && (D.step(ps, { spawn: false }), ps.frame === frameBeforePause) && ps.message.includes('一時停止中'), ps.message);
+  check('drops: 再開すると step が進む', D.togglePause(ps) === false && (D.step(ps, { spawn: false }), ps.frame === frameBeforePause + 1));
 } catch (e) {
   check('drops: vm ロジック確認', false, String(e && e.stack || e));
 }
