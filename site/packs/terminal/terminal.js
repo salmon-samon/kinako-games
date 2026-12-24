@@ -108,7 +108,7 @@
     { keys: ['tr'], line: '  tr [-ds] <文字> [<文字>] <ファイル>  文字を置き換える／消す／重なりを1つにする（tr a-z A-Z notes.md）' },
     { keys: ['|', 'パイプ'], line: '  <コマンド> | <コマンド>  パイプ：左の出力を右に渡す（例: sort notes.md | uniq）' },
     { keys: [';', '&&', '||', '連結'], line: '  <コマンド> ; <コマンド> / <コマンド> && <コマンド> / <コマンド> || <コマンド>  連結：順に実行／前が成功したときだけ／前が失敗したときだけ次を実行' },
-    { keys: ['キー', '行編集'], line: '  Tab 補完 / ↑↓ 履歴 / Ctrl+A 先頭へ / Ctrl+E 末尾へ / Ctrl+K カーソルから末尾まで消す / Ctrl+U 先頭からカーソルまで消す / Ctrl+W 前の単語を消す / Ctrl+L 画面クリア / Ctrl+R 履歴をさかのぼって検索（もう一度で古い方へ・Esc で取り消し）' },
+    { keys: ['キー', '行編集'], line: '  Tab 補完 / ↑↓ 履歴 / Ctrl+A 先頭へ / Ctrl+E 末尾へ / Ctrl+K カーソルから末尾まで消す / Ctrl+U 先頭からカーソルまで消す / Ctrl+W 前の単語を消す / Ctrl+L 画面クリア / Ctrl+R 履歴をさかのぼって検索（もう一度で古い方へ・Esc で取り消し） / Ctrl+C 入力中の行を取り消す' },
     { keys: ['open'], line: '  open <ページ>   ページを開く (top/about/works/log/notes/terminal/chess/mizuatsume/glass-break/drops)' },
     { keys: ['tab'], line: '  tab list        カスタムタブ一覧' },
     { keys: ['tab'], line: '  tab rm <名前>   カスタムタブを消す' },
@@ -1689,7 +1689,18 @@
     }
     endSearch(false); return false; // Tab・↑↓・行編集などは検索を終えて通常処理へ
   }
+  // Ctrl+C（v1.8.11.0）：入力中の行を取り消す。今の行が ^C 付きで残って
+  // 新しいプロンプトになる（本物のシェルと同じ）。履歴には入れない。
+  // 履歴検索中は検索ごと取り消す。Cmd+C はブラウザ側のコピーを邪魔しない。
+  function cancelLine() {
+    print('kinako@glass:' + (cwd ? '/' + cwd : '~') + '$ ' + input.value + '^C', 'cmd');
+    search = null; input.placeholder = '';
+    input.value = ''; histIdx = history.length; setCursor(0);
+  }
   input.addEventListener('keydown', function (e) {
+    if (e.ctrlKey && !e.metaKey && !e.altKey && String(e.key).toLowerCase() === 'c') {
+      e.preventDefault(); cancelLine(); return;
+    }
     if (searchKey(e)) return;
     if (e.ctrlKey && !e.metaKey && !e.altKey && editKey(String(e.key).toLowerCase())) {
       e.preventDefault(); return;
@@ -1709,6 +1720,6 @@
   out.addEventListener('click', function () { input.focus(); });
   print('きなこのターミナル — 拡張パック v1.0.0', 'ok');
   print('サイト内専用の疑似ターミナル。OSのシェルではないので、できるのはサイト内操作だけ。', 'dim');
-  print('help と打つと使えるコマンドが出る。Tab で補完、↑↓ で履歴、Ctrl+R で履歴検索、Ctrl+A/E/K/U/W で行編集。', 'dim');
+  print('help と打つと使えるコマンドが出る。Tab で補完、↑↓ で履歴、Ctrl+R で履歴検索、Ctrl+A/E/K/U/W で行編集、Ctrl+C で取り消し。', 'dim');
   input.focus();
 })();

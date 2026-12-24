@@ -1864,6 +1864,26 @@ try {
   check('terminal: Ctrl+G でも検索を取り消して元の入力に戻る', tin.value === 'echo keepme' && tin.placeholder === '', tin.value);
   tin.value = 'help'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
   check('terminal: help に Ctrl+R 履歴検索がある', outText().includes('Ctrl+R 履歴をさかのぼって検索'), outText());
+  // Ctrl+C（v1.8.11.0）：入力中の行を取り消す
+  before = tout.children.length;
+  tin.value = 'echo cancelme'; ctrl('c');
+  check('terminal: Ctrl+C で行が ^C 付きで残って入力が空になる',
+    tin.value === '' && newOut(before).includes('$ echo cancelme^C'), newOut(before));
+  before = tout.children.length;
+  tin.value = 'history'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: Ctrl+C で取り消した行は履歴に入らない', !newOut(before).includes('cancelme'), newOut(before));
+  tin.value = 'alpha'; ctrl('r');
+  before = tout.children.length;
+  ctrl('c');
+  check('terminal: 履歴検索中の Ctrl+C は検索ごと取り消す',
+    tin.value === '' && tin.placeholder === '' && newOut(before).includes('echo rsearch-alpha-three^C'), newOut(before));
+  tin.value = 'echo keep'; tin.fire('keydown', { key: 'c', metaKey: true, preventDefault() {} });
+  check('terminal: Cmd+C は取り消しにならない', tin.value === 'echo keep', tin.value);
+  before = tout.children.length;
+  tin.value = ''; ctrl('c');
+  check('terminal: 空の行でも Ctrl+C で ^C が残る', tin.value === '' && newOut(before).includes('$ ^C'), newOut(before));
+  tin.value = 'help'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: help に Ctrl+C 取り消しがある', outText().includes('Ctrl+C 入力中の行を取り消す'), outText());
   tin.selectionStart = undefined;
 } catch (e) {
   check('terminal.js: スタブ動作確認', false, String(e && e.stack || e));
