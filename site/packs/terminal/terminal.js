@@ -108,6 +108,7 @@
     { keys: ['tr'], line: '  tr [-ds] <文字> [<文字>] <ファイル>  文字を置き換える／消す／重なりを1つにする（tr a-z A-Z notes.md）' },
     { keys: ['|', 'パイプ'], line: '  <コマンド> | <コマンド>  パイプ：左の出力を右に渡す（例: sort notes.md | uniq）' },
     { keys: [';', '&&', '||', '連結'], line: '  <コマンド> ; <コマンド> / <コマンド> && <コマンド> / <コマンド> || <コマンド>  連結：順に実行／前が成功したときだけ／前が失敗したときだけ次を実行' },
+    { keys: ['キー', '行編集'], line: '  Tab 補完 / ↑↓ 履歴 / Ctrl+A 先頭へ / Ctrl+E 末尾へ / Ctrl+K カーソルから末尾まで消す / Ctrl+U 先頭からカーソルまで消す / Ctrl+W 前の単語を消す / Ctrl+L 画面クリア' },
     { keys: ['open'], line: '  open <ページ>   ページを開く (top/about/works/log/notes/terminal/chess/mizuatsume/glass-break/drops)' },
     { keys: ['tab'], line: '  tab list        カスタムタブ一覧' },
     { keys: ['tab'], line: '  tab rm <名前>   カスタムタブを消す' },
@@ -1605,7 +1606,32 @@
     var newPos = before.length - word.length + replacement.length + suffix.length;
     if (input.setSelectionRange) input.setSelectionRange(newPos, newPos);
   }
+  // 行編集キー（v1.8.6.0）：本物のシェルと同じ Ctrl+A/E/K/U/W と Ctrl+L。
+  // Cmd（metaKey）はブラウザ側の操作（全選択など）を邪魔しないよう触らない。
+  function setCursor(pos) {
+    input.selectionStart = pos;
+    if (input.setSelectionRange) input.setSelectionRange(pos, pos);
+  }
+  function editKey(key) {
+    var pos = typeof input.selectionStart === 'number' ? input.selectionStart : input.value.length;
+    var before = input.value.slice(0, pos);
+    var after = input.value.slice(pos);
+    if (key === 'a') { setCursor(0); return true; }
+    if (key === 'e') { setCursor(input.value.length); return true; }
+    if (key === 'k') { input.value = before; setCursor(pos); return true; }
+    if (key === 'u') { input.value = after; setCursor(0); return true; }
+    if (key === 'w') {
+      // 空白を先に消してから単語を消す（bash の unix-word-rubout と同じ）
+      var kept = before.replace(/\s+$/, '').replace(/\S+$/, '');
+      input.value = kept + after; setCursor(kept.length); return true;
+    }
+    if (key === 'l') { out.textContent = ''; return true; }
+    return false;
+  }
   input.addEventListener('keydown', function (e) {
+    if (e.ctrlKey && !e.metaKey && !e.altKey && editKey(String(e.key).toLowerCase())) {
+      e.preventDefault(); return;
+    }
     if (e.key === 'Enter') { submit(); return; }
     if (e.key === 'Tab') { e.preventDefault(); complete(); return; }
     if (e.key === 'ArrowUp') {
@@ -1621,6 +1647,6 @@
   out.addEventListener('click', function () { input.focus(); });
   print('きなこのターミナル — 拡張パック v1.0.0', 'ok');
   print('サイト内専用の疑似ターミナル。OSのシェルではないので、できるのはサイト内操作だけ。', 'dim');
-  print('help と打つと使えるコマンドが出る。Tab で補完、↑↓ で履歴。', 'dim');
+  print('help と打つと使えるコマンドが出る。Tab で補完、↑↓ で履歴、Ctrl+A/E/K/U/W で行編集。', 'dim');
   input.focus();
 })();

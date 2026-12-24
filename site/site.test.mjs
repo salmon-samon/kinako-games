@@ -1812,6 +1812,28 @@ try {
   check('terminal: Tab でオプションは補完しない', tin.value === 'head -', tin.value);
   tin.value = 'cat no version.js'; tin.selectionStart = 6; tab();
   check('terminal: Tab はカーソル位置の単語だけ補完する', tin.value === 'cat notes. version.js', tin.value);
+  // 行編集キー（v1.8.6.0）：Ctrl+A/E/K/U/W と Ctrl+L
+  const ctrl = (key) => tin.fire('keydown', { key, ctrlKey: true, preventDefault() {} });
+  tin.value = 'cat notes.md'; tin.selectionStart = 5; ctrl('a');
+  check('terminal: Ctrl+A で先頭へ（入力はそのまま）', tin.value === 'cat notes.md' && tin.selectionStart === 0, tin.value + '/' + tin.selectionStart);
+  ctrl('e');
+  check('terminal: Ctrl+E で末尾へ', tin.selectionStart === 'cat notes.md'.length, String(tin.selectionStart));
+  tin.selectionStart = 4; ctrl('k');
+  check('terminal: Ctrl+K でカーソルから末尾まで消す', tin.value === 'cat ' && tin.selectionStart === 4, tin.value);
+  tin.value = 'cat notes.md'; tin.selectionStart = 4; ctrl('u');
+  check('terminal: Ctrl+U で先頭からカーソルまで消す', tin.value === 'notes.md' && tin.selectionStart === 0, tin.value);
+  tin.value = 'cat notes.md'; tin.selectionStart = 12; ctrl('w');
+  check('terminal: Ctrl+W で前の単語を消す', tin.value === 'cat ' && tin.selectionStart === 4, tin.value);
+  tin.value = 'cat notes.md  '; tin.selectionStart = 14; ctrl('w');
+  check('terminal: Ctrl+W は末尾の空白ごと単語を消す', tin.value === 'cat ', JSON.stringify(tin.value));
+  tin.value = 'cat notes.md version.js'; tin.selectionStart = 12; ctrl('w');
+  check('terminal: Ctrl+W はカーソルの後ろを残す', tin.value === 'cat  version.js' && tin.selectionStart === 4, tin.value);
+  tin.value = 'cat notes.md'; tin.fire('keydown', { key: 'a', preventDefault() {} });
+  check('terminal: Ctrl なしの a は行編集にならない', tin.value === 'cat notes.md', tin.value);
+  tin.value = 'help'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: help に行編集キーがある', outText().includes('Ctrl+W 前の単語を消す'), outText());
+  ctrl('l');
+  check('terminal: Ctrl+L で画面を消す', tout.textContent === '', JSON.stringify(tout.textContent));
   tin.selectionStart = undefined;
 } catch (e) {
   check('terminal.js: スタブ動作確認', false, String(e && e.stack || e));
