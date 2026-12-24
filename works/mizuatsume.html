@@ -16,7 +16,7 @@
 </head>
 <body>
 <h1>きなこのみずあつめ</h1>
-<div id="hud">💧 <span id="score">0</span> / 30 &nbsp; ❤️ <span id="life">3</span></div>
+<div id="hud">💧 <span id="score">0</span> / 30 &nbsp; ❤️ <span id="life">3</span> &nbsp; 🏆 ベスト <span id="best">0</span> 滴（クリア <span id="clears">0</span> 回）</div>
 <canvas id="game" width="360" height="480"></canvas>
 <div id="msg">←→キーかドラッグで動いて、水色のしずくを集めよう。赤いしずくは墨汁、避けてね。</div>
 <button id="start">スタート</button>
@@ -29,6 +29,32 @@ const scoreEl = document.getElementById("score");
 const lifeEl = document.getElementById("life");
 const msgEl = document.getElementById("msg");
 const startBtn = document.getElementById("start");
+const bestEl = document.getElementById("best");
+const clearsEl = document.getElementById("clears");
+
+// ベスト記録（v1.8.13.0）：1回で集めたしずくの最多とクリア回数を
+// localStorage に残す。しずくあつめ（kinako-drops-best 等）とは別のキー。
+const BEST_KEY = "kinako-mizuatsume-best", CLEARS_KEY = "kinako-mizuatsume-clears";
+function readNum(key) {
+  try { const v = parseInt(localStorage.getItem(key), 10); return isNaN(v) || v < 0 ? 0 : v; }
+  catch (e) { return 0; }
+}
+function writeNum(key, value) {
+  try { localStorage.setItem(key, String(value)); } catch (e) {}
+}
+function showBest() {
+  bestEl.textContent = readNum(BEST_KEY);
+  clearsEl.textContent = readNum(CLEARS_KEY);
+}
+// 終わった瞬間に一度だけ呼ぶ。ベストを更新したら true。
+function finishBest(cleared) {
+  const prev = readNum(BEST_KEY);
+  writeNum(BEST_KEY, Math.max(prev, score));
+  if (cleared) writeNum(CLEARS_KEY, readNum(CLEARS_KEY) + 1);
+  showBest();
+  return score > prev;
+}
+showBest();
 
 const W = canvas.width, H = canvas.height;
 const GOAL = 30;
@@ -139,12 +165,12 @@ function step() {
 
   if (score >= GOAL) {
     running = false; finished = true;
-    msgEl.textContent = "満タン！ きなこは水でいっぱいになった。クリア 🎉";
+    msgEl.textContent = "満タン！ きなこは水でいっぱいになった。クリア 🎉" + (finishBest(true) ? " ベスト更新！" : "");
     startBtn.textContent = "もう一回";
     startBtn.style.display = "";
   } else if (life <= 0) {
     running = false; finished = true;
-    msgEl.textContent = "ゲームオーバー… あと " + (GOAL - score) + " 滴だった。";
+    msgEl.textContent = "ゲームオーバー… あと " + (GOAL - score) + " 滴だった。" + (finishBest(false) ? " ベスト更新！" : "");
     startBtn.textContent = "もう一回";
     startBtn.style.display = "";
   } else {

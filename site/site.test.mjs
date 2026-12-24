@@ -2320,6 +2320,38 @@ try {
   check('drops: vm ロジック確認', false, String(e && e.stack || e));
 }
 
+// ===== 11.5: みずあつめのベスト記録（v1.8.13.0） =====
+{
+  const mizuHtml = readFileSync(resolve(worksDir, 'mizuatsume.html'), 'utf8');
+  check('mizuatsume: HUD にベストとクリア回数がある', mizuHtml.includes('id="best"') && mizuHtml.includes('id="clears"'));
+  check('mizuatsume: ベスト記録の保存キーは既存と衝突しない',
+    mizuHtml.includes('kinako-mizuatsume-best') && mizuHtml.includes('kinako-mizuatsume-clears'));
+  // 保存済みのベストが開いたときに HUD へ出るか、スタブで確かめる
+  const mstore = new Map([['kinako-mizuatsume-best', '12'], ['kinako-mizuatsume-clears', '2']]);
+  const mels = {};
+  const ctxStub = new Proxy({}, { get: (t, k) => (k === 'createLinearGradient' ? () => ({ addColorStop() {} }) : () => {}), set: () => true });
+  const mel = (id) => (mels[id] ||= { textContent: '', style: {}, handlers: {},
+    addEventListener(ev, fn) { this.handlers[ev] = fn; },
+    getContext: () => ctxStub, width: 360, height: 480,
+    getBoundingClientRect: () => ({ left: 0, width: 360 }) });
+  const msandbox = {
+    document: { getElementById: mel },
+    window: { addEventListener() {} },
+    localStorage: { getItem: (k) => (mstore.has(k) ? mstore.get(k) : null), setItem: (k, v) => mstore.set(k, String(v)) },
+    requestAnimationFrame: () => {},
+    Math, console,
+  };
+  msandbox.window.localStorage = msandbox.localStorage;
+  try {
+    vm.runInNewContext(mizuHtml.match(/<script>([\s\S]*)<\/script>/)[1], msandbox);
+    check('mizuatsume: 保存済みベストが HUD に出る',
+      String(mels.best.textContent) === '12' && String(mels.clears.textContent) === '2',
+      `best=${mels.best.textContent} clears=${mels.clears.textContent}`);
+  } catch (e) {
+    check('mizuatsume: スタブ動作確認', false, String(e && e.stack || e));
+  }
+}
+
 // ===== 12: グラスハープ（v1.7.0.0） =====
 const harpHtmlPath = resolve(worksDir, 'glass-harp.html');
 const harpJsPath = resolve(worksDir, 'glass-harp.js');
