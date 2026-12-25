@@ -743,6 +743,22 @@ try {
   check('terminal: shuf の逆向き範囲は案内', outText().includes('shuf: 範囲がおかしい'), outText());
   tin.value = 'shuf'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
   check('terminal: shuf は入力なしだと使い方の案内', outText().includes('使い方: shuf'), outText());
+  // yes: 同じ行を繰り返す（100行で止まる）
+  tin.value = 'help'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: help に yes がある', outText().includes('yes [文字...]'), outText());
+  before = tout.children.length;
+  tin.value = 'yes | head -n 3'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: yes | head -n 3 は y を3行', newOut(before).split('\n').slice(1, 4).join(',') === 'y,y,y', newOut(before));
+  before = tout.children.length;
+  tin.value = 'yes しずく | head -n 2'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: yes しずく | head -n 2 はしずくを2行', newOut(before).split('\n').slice(1, 3).join(',') === 'しずく,しずく', newOut(before));
+  before = tout.children.length;
+  tin.value = 'yes a b | head -n 1'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: yes の引数は空白でつなぐ', newOut(before).split('\n').slice(1, 2).join(',') === 'a b', newOut(before));
+  before = tout.children.length;
+  tin.value = 'yes'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  const yesOut = newOut(before).split('\n').slice(1);
+  check('terminal: yes 単体は100行で止まる', yesOut.length === 100 && yesOut.every(v => v === 'y'), 'lines=' + yesOut.length);
   tin.value = 'help seq'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
   check('terminal: help seq は使い方だけ出す', outText().includes('seq [-w] [最初 [増分]] 最後'), outText());
   tin.value = 'which cal'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });

@@ -105,6 +105,7 @@
     { keys: ['omikuji'], line: '  omikuji         おみくじを1回引く' },
     { keys: ['seq'], line: '  seq [-w] [最初 [増分]] 最後  数の並びを1行ずつ出す（seq 5 / seq 2 4 / seq 0 2 10 / seq 5 -1 1 / seq -w 8 10 は 08 09 10）' },
     { keys: ['shuf'], line: '  shuf [-n <件数>] [-i <最初>-<最後>] [<ファイル>]  行をシャッフルして出す（seq 10 | shuf / shuf -n 3 -i 1-10）' },
+    { keys: ['yes'], line: '  yes [文字...]   同じ行を繰り返し出す（yes | head -n 3 / yes しずく | head -n 2、最大100行）' },
     { keys: ['cd'], line: '  cd <場所>      場所を移動する（cd / cd works / cd ..）' },
     { keys: ['pwd'], line: '  pwd           いまいる場所' },
     { keys: ['ls'], line: '  ls [場所]       サイトの中身を一覧する（場所を付けないと今いる場所）' },
@@ -510,6 +511,14 @@
       return readInput(files.length ? files[0] : null, stdin, function (text) {
         shuffled(inputLines(text)).forEach(function (line) { print(line); });
       }, done);
+    },
+    // yes: 同じ行を繰り返し出す（本物のシェルと同じ書き方、v1.8.21.0）。
+    // 引数がなければ y、あれば引数を空白でつないだ行を出す。
+    // 本物は無限に出し続けるけど、ここはパイプの出力を受け取ってから渡す作りなので
+    // 100行で止める（yes | head -n 3 のような使い方が本命）。
+    yes: function (args) {
+      var line = args.length ? args.join(' ') : 'y';
+      for (var i = 0; i < 100; i++) print(line);
     },
     // cd: 場所を移動する（本物のシェルと同じ書き方）。cd だけ・cd / ならトップへ。
     // 移動できたら何も出さない（本物のシェルと同じ）。pwd や ls で確かめられる。
