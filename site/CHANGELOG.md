@@ -9,6 +9,11 @@
 
 バージョンは各ページのフッターに表示し、y が上がる節目では git タグ（vX.Y.0.0）も打つ。2026-12-09 までは3要素（MAJOR.MINOR.PATCH）で付けていたが、ここから4要素に移した。旧 v1.5.2 の次は v1.5.3.0。
 
+## v1.8.23.0 - 2026-12-27
+- ターミナルに `basename` と `dirname` を追加（小さい追加なので z を上げる）：パスの最後の部分と親の部分を出す定番コマンド。`basename packs/terminal/terminal.js` は `terminal.js`、`basename notes.md .md` は末尾を取り除いて `notes`、`-a` で複数、`-s <末尾>` でも末尾指定できる（末尾が名前全体と一致するときは取り除かない、本物と同じ）。`dirname packs/terminal/terminal.js` は `packs/terminal`、親がなければ `.`、根なら `/`、末尾の `/` は落とす。どちらも複数引数可で、help にも行を追加
+- `site.test.mjs` に `basename`／`dirname` のチェック11件を追加（help／最後の部分／末尾除去／-a／-s／根／引数なしの案内×2／親の部分／複数と `.` と `/`／末尾の `/`）
+- `site/log.html` に 2026-12-27 の行を追加
+
 ## v1.8.22.1 - 2026-12-26
 - チェスエンジン（`works/chess-engine.js`、rookie1.0-pro.4）の冒頭に、原本 [Magro1-a/chess-engine](https://github.com/Magro1-a/chess-engine) の MIT License 全文（Copyright (c) 2026 Magro）を追加（表記の追加なので α を上げる）。エンジンのコード自体は無変更で、`works/chess.js` と `works/chess-worker.js` の「無変更」の注記も表記追加に合わせて直した
 - `site/log.html` に 2026-12-26 の行を追加

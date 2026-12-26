@@ -107,6 +107,8 @@
     { keys: ['shuf'], line: '  shuf [-n <件数>] [-i <最初>-<最後>] [<ファイル>]  行をシャッフルして出す（seq 10 | shuf / shuf -n 3 -i 1-10）' },
     { keys: ['yes'], line: '  yes [文字...]   同じ行を繰り返し出す（yes | head -n 3 / yes しずく | head -n 2、最大100行）' },
     { keys: ['printf'], line: '  printf <書式> [引数...]  書式で整えて出す（printf %05d\\n 42 / printf %s\\n a b、%s %d %f・幅・0埋め・左寄せ・\\n \\t）' },
+    { keys: ['basename'], line: '  basename [-a] [-s <末尾>] <パス>...  パスの最後の部分を出す（basename packs/terminal/terminal.js / basename notes.md .md）' },
+    { keys: ['dirname'], line: '  dirname <パス>...  パスの親の部分を出す（dirname packs/terminal/terminal.js は packs/terminal）' },
     { keys: ['cd'], line: '  cd <場所>      場所を移動する（cd / cd works / cd ..）' },
     { keys: ['pwd'], line: '  pwd           いまいる場所' },
     { keys: ['ls'], line: '  ls [場所]       サイトの中身を一覧する（場所を付けないと今いる場所）' },
@@ -608,6 +610,51 @@
       if (lines.length && lines[lines.length - 1] === '') lines.pop();
       lines.forEach(function (line) { print(line); });
       if (bad !== null) { print('printf: 数じゃないよ: ' + bad, 'dim'); return false; }
+    },
+    // basename / dirname: パスの最後／親の部分を出す（本物のシェルと同じ書き方、v1.8.23.0）。
+    // basename は末尾の / を落として最後の要素だけ。2つ目の引数は取り除く末尾
+    // （basename notes.md .md は notes）。-a で複数、-s <末尾> でも末尾指定できる。
+    // dirname は最後の要素を落とした残りで、親がなければ . 、根なら /。
+    basename: function (args) {
+      var usage = '使い方: basename [-a] [-s <末尾>] <パス>...（例: basename packs/terminal/terminal.js / basename notes.md .md）';
+      var multiple = false, suffix = null, names = [];
+      for (var i = 0; i < args.length; i++) {
+        var a = args[i];
+        if (a === '-a' || a === '--multiple') multiple = true;
+        else if (a === '-s' || a === '--suffix') {
+          if (i + 1 >= args.length) { print(usage, 'dim'); return false; }
+          suffix = args[++i]; multiple = true;
+        } else if (a.indexOf('--suffix=') === 0) { suffix = a.slice(9); multiple = true; }
+        else if (a.length > 1 && a[0] === '-' && names.length === 0) { print(usage, 'dim'); return false; }
+        else names.push(a);
+      }
+      if (!names.length) { print(usage, 'dim'); return false; }
+      if (!multiple && names.length > 2) { print(usage, 'dim'); return false; }
+      if (!multiple && names.length === 2) { suffix = names.pop(); }
+      names.forEach(function (name) {
+        var trimmed = name.replace(/\/+$/, '');
+        var base = trimmed === '' ? '/' : trimmed.slice(trimmed.lastIndexOf('/') + 1);
+        if (suffix && base.length > suffix.length && base.slice(-suffix.length) === suffix) {
+          base = base.slice(0, -suffix.length);
+        }
+        print(base);
+      });
+    },
+    dirname: function (args) {
+      var usage = '使い方: dirname <パス>...（例: dirname packs/terminal/terminal.js）';
+      if (!args.length || args.some(function (a) { return a.length > 1 && a[0] === '-'; })) {
+        print(usage, 'dim'); return false;
+      }
+      args.forEach(function (name) {
+        var trimmed = name.replace(/\/+$/, '');
+        if (trimmed === '') { print('/'); return; }
+        var slash = trimmed.lastIndexOf('/');
+        if (slash === -1) { print('.'); return; }
+        var dir = trimmed.slice(0, slash).replace(/\/+$/, '');
+        if (dir === '') dir = '/';
+        else if (name.indexOf('//') === 0 && name[2] !== '/' && dir[0] === '/' && dir[1] !== '/') dir = '/' + dir;
+        print(dir);
+      });
     },
     // cd: 場所を移動する（本物のシェルと同じ書き方）。cd だけ・cd / ならトップへ。
     // 移動できたら何も出さない（本物のシェルと同じ）。pwd や ls で確かめられる。
