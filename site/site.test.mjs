@@ -810,6 +810,24 @@ try {
   check('terminal: basename / は /', newOut(before).split('\n').slice(1).join('\n') === '/', newOut(before));
   tin.value = 'basename'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
   check('terminal: basename は引数なしだと使い方の案内', outText().includes('使い方: basename'), outText());
+  // expand / unexpand: タブと空白の変換
+  tin.value = 'help'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: help に expand / unexpand がある', outText().includes('expand [-t <幅>]') && outText().includes('unexpand [-a]'), outText());
+  before = tout.children.length;
+  tin.value = 'printf a\\tb\\n | expand'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: expand はタブを8桁位置まで広げる', newOut(before).split('\n').slice(1).join('\n') === 'a       b', JSON.stringify(newOut(before)));
+  before = tout.children.length;
+  tin.value = 'printf ab\\tc\\n | expand -t 4'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: expand -t 4 はタブ幅4', newOut(before).split('\n').slice(1).join('\n') === 'ab  c', JSON.stringify(newOut(before)));
+  before = tout.children.length;
+  tin.value = 'printf a\\tb\\n | expand | unexpand -a'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: unexpand -a は空白をタブに戻す', newOut(before).split('\n').slice(1).join('\n') === 'a\tb', JSON.stringify(newOut(before)));
+  before = tout.children.length;
+  tin.value = 'printf a%7sb\\n x | unexpand'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: unexpand は既定では行頭だけ', newOut(before).split('\n').slice(1).join('\n') === 'a      xb', JSON.stringify(newOut(before)));
+  before = tout.children.length;
+  tin.value = 'printf %9sc\\n x | unexpand'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: unexpand は行頭の空白をタブにする', newOut(before).split('\n').slice(1).join('\n') === '\txc', JSON.stringify(newOut(before)));
   before = tout.children.length;
   tin.value = 'dirname packs/terminal/terminal.js'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
   check('terminal: dirname は親の部分', newOut(before).split('\n').slice(1).join('\n') === 'packs/terminal', newOut(before));

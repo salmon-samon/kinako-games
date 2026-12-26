@@ -9,6 +9,11 @@
 
 バージョンは各ページのフッターに表示し、y が上がる節目では git タグ（vX.Y.0.0）も打つ。2026-12-09 までは3要素（MAJOR.MINOR.PATCH）で付けていたが、ここから4要素に移した。旧 v1.5.2 の次は v1.5.3.0。
 
+## v1.8.24.0 - 2026-12-27
+- ターミナルに `expand` と `unexpand` を追加（小さい追加なので z を上げる）：`expand` はタブを空白に広げ（既定のタブ幅8、`-t <幅>` で変更）、`unexpand` は空白をタブに縮める（本物と同じく既定は行頭だけ、`-a` で行の途中も）。どちらもファイル／パイプ入力の両対応。桁はコードポイント単位で数える（全角も1桁の割り切り）。help にも2行追加
+- `site.test.mjs` にチェック6件を追加（help／expand 既定／expand -t 4／unexpand -a で往復／unexpand 既定は行頭だけ／行頭の空白をタブに）
+- `site/log.html` に 2026-12-27 の行を追加
+
 ## v1.8.23.0 - 2026-12-27
 - ターミナルに `basename` と `dirname` を追加（小さい追加なので z を上げる）：パスの最後の部分と親の部分を出す定番コマンド。`basename packs/terminal/terminal.js` は `terminal.js`、`basename notes.md .md` は末尾を取り除いて `notes`、`-a` で複数、`-s <末尾>` でも末尾指定できる（末尾が名前全体と一致するときは取り除かない、本物と同じ）。`dirname packs/terminal/terminal.js` は `packs/terminal`、親がなければ `.`、根なら `/`、末尾の `/` は落とす。どちらも複数引数可で、help にも行を追加
 - `site.test.mjs` に `basename`／`dirname` のチェック11件を追加（help／最後の部分／末尾除去／-a／-s／根／引数なしの案内×2／親の部分／複数と `.` と `/`／末尾の `/`）

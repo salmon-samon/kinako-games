@@ -125,6 +125,8 @@
     { keys: ['cut'], line: '  cut -c <位置> / -f <欄> [-d <区切り>] <ファイル>  各行の一部だけ切り出して出す（cut -c 1-3 notes.md）' },
     { keys: ['paste'], line: '  paste [-s] [-d <区切り>] <ファイル>...  ファイルを横に並べて出す（paste notes.md version.js）' },
     { keys: ['fold'], line: '  fold [-w <幅>] <ファイル>  長い行を指定の幅で折り返して出す（fold -w 20 notes.md）' },
+    { keys: ['expand'], line: '  expand [-t <幅>] <ファイル>  タブを空白に広げて出す（printf %s\\\\t%s\\\\n a b | expand）' },
+    { keys: ['unexpand'], line: '  unexpand [-a] [-t <幅>] <ファイル>  空白をタブに縮めて出す（既定は行頭だけ、-a で全部）' },
     { keys: ['comm'], line: '  comm [-123] <ファイル> <ファイル>  2つのファイルを行単位で比べる（comm notes.md version.js）' },
     { keys: ['diff'], line: '  diff [-u] <ファイル> <ファイル>  2つのファイルのちがいを出す（diff notes.md version.js）' },
     { keys: ['cmp'], line: '  cmp [-l] <ファイル> <ファイル>  2つのファイルをバイト単位で比べる（cmp notes.md version.js）' },
@@ -198,6 +200,59 @@
     var lines = text.split('\n');
     if (lines.length && lines[lines.length - 1] === '') lines.pop();
     return lines;
+  }
+  // expand / unexpand 用：タブ位置に合わせて広げる／縮める（v1.8.24.0）。
+  // 桁はコードポイント単位で数える（全角も1桁として扱う割り切り）。
+  function expandLine(line, tabWidth) {
+    var out = '', col = 0;
+    Array.from(line).forEach(function (ch) {
+      if (ch === '\t') {
+        var n = tabWidth - (col % tabWidth);
+        out += ' '.repeat(n); col += n;
+      } else { out += ch; col++; }
+    });
+    return out;
+  }
+  function unexpandLine(line, tabWidth, all) {
+    var out = '', col = 0, i = 0;
+    var chars = Array.from(line);
+    while (i < chars.length) {
+      if (chars[i] === ' ' && (all || out.replace(/[\t ]/g, '') === '')) {
+        var run = 0;
+        while (i + run < chars.length && chars[i + run] === ' ') run++;
+        var end = col + run;
+        // 次のタブ位置まで届く分だけタブにし、残りは空白（本物と同じ）
+        while (col + (tabWidth - (col % tabWidth)) <= end) {
+          var step = tabWidth - (col % tabWidth);
+          if (step === 1 && end - col === 1) break; // 空白1個はタブにしない
+          out += '\t'; col += step;
+        }
+        out += ' '.repeat(end - col); col = end; i += run;
+      } else {
+        out += chars[i];
+        col += chars[i] === '\t' ? tabWidth - (col % tabWidth) : 1;
+        i++;
+      }
+    }
+    return out;
+  }
+  // expand / unexpand の引数（-t <幅> / -t<幅>、unexpand は -a も）をそろえる。
+  function parseTabArgs(args, allowAll, usage) {
+    var tabWidth = 8, all = false, files = [];
+    for (var i = 0; i < args.length; i++) {
+      var a = args[i], m;
+      if (a === '-t' || a === '--tabs') {
+        if (i + 1 >= args.length || !/^[1-9]\d*$/.test(args[i + 1])) return null;
+        tabWidth = Number(args[++i]);
+      } else if ((m = a.match(/^-t([1-9]\d*)$/))) {
+        tabWidth = Number(m[1]);
+      } else if (allowAll && (a === '-a' || a === '--all')) {
+        all = true;
+      } else if (a[0] === '-') {
+        return null;
+      } else files.push(a);
+    }
+    return { tabWidth: tabWidth, all: all, files: files };
   }
   // カレンダーの行を作る（cal コマンド用）。1マス4文字で、きょうの日だけ [ ] で囲む。
   function calLines(year, month, today) {
@@ -1075,6 +1130,26 @@
       }
       next();
       return true;
+    },
+    // expand: タブを空白に広げて出す（本物のシェルと同じ書き方、v1.8.24.0）。
+    // 既定のタブ幅は8、-t <幅> で変えられる。ファイル／パイプ入力の両対応。
+    expand: function (args, stdin, done) {
+      var usage = '使い方: expand [-t <幅>] <ファイル>（例: expand notes.md / printf %s\\t%s\\n a b | expand）';
+      var parsed = parseTabArgs(args, false, usage);
+      if (!parsed || parsed.files.length > 1 || (parsed.files.length === 0 && stdin === null)) { print(usage, 'dim'); return false; }
+      return readInput(parsed.files.length ? parsed.files[0] : null, stdin, function (text) {
+        inputLines(text).forEach(function (line) { print(expandLine(line, parsed.tabWidth)); });
+      }, done);
+    },
+    // unexpand: 空白をタブに縮めて出す（expand の逆、v1.8.24.0）。
+    // 本物と同じく既定は行頭の空白だけ、-a で行の途中も縮める。
+    unexpand: function (args, stdin, done) {
+      var usage = '使い方: unexpand [-a] [-t <幅>] <ファイル>（例: unexpand notes.md）';
+      var parsed = parseTabArgs(args, true, usage);
+      if (!parsed || parsed.files.length > 1 || (parsed.files.length === 0 && stdin === null)) { print(usage, 'dim'); return false; }
+      return readInput(parsed.files.length ? parsed.files[0] : null, stdin, function (text) {
+        inputLines(text).forEach(function (line) { print(unexpandLine(line, parsed.tabWidth, parsed.all)); });
+      }, done);
     },
     // fold: 長い行を指定の幅で折り返して出す（本物のシェルと同じ書き方）。
     // fold <ファイル> なら80文字、fold -w 20 <ファイル> や fold -w20 / fold -20 なら
