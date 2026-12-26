@@ -106,6 +106,7 @@
     { keys: ['seq'], line: '  seq [-w] [最初 [増分]] 最後  数の並びを1行ずつ出す（seq 5 / seq 2 4 / seq 0 2 10 / seq 5 -1 1 / seq -w 8 10 は 08 09 10）' },
     { keys: ['shuf'], line: '  shuf [-n <件数>] [-i <最初>-<最後>] [<ファイル>]  行をシャッフルして出す（seq 10 | shuf / shuf -n 3 -i 1-10）' },
     { keys: ['yes'], line: '  yes [文字...]   同じ行を繰り返し出す（yes | head -n 3 / yes しずく | head -n 2、最大100行）' },
+    { keys: ['printf'], line: '  printf <書式> [引数...]  書式で整えて出す（printf %05d\\n 42 / printf %s\\n a b、%s %d %f・幅・0埋め・左寄せ・\\n \\t）' },
     { keys: ['cd'], line: '  cd <場所>      場所を移動する（cd / cd works / cd ..）' },
     { keys: ['pwd'], line: '  pwd           いまいる場所' },
     { keys: ['ls'], line: '  ls [場所]       サイトの中身を一覧する（場所を付けないと今いる場所）' },
@@ -519,6 +520,94 @@
     yes: function (args) {
       var line = args.length ? args.join(' ') : 'y';
       for (var i = 0; i < 100; i++) print(line);
+    },
+    // printf: 書式で整えて出す（本物のシェルと同じ書き方、v1.8.22.0）。
+    // %s %d %f %x %o %c %%、幅・0埋め・左寄せ（%-5s）・符号（%+d）・精度（%.2f）。
+    // 書式の中の \n \t \\ はエスケープとして効く。引数が余れば書式を繰り返し、
+    // 足りなければ空文字／0で埋める（本物と同じ）。引用符の解析はないので書式は
+    // 空白なしの1語で書く（前後の引用符は取り除く）。
+    printf: function (args) {
+      var usage = '使い方: printf <書式> [引数...]（例: printf %05d\\n 42 / printf %s\\n a b）';
+      if (!args.length) { print(usage, 'dim'); return false; }
+      var format = args[0].replace(/^(['"])(.*)\1$/, '$2');
+      var rest = args.slice(1);
+      var bad = null;
+      function pad(text, flags, width, numeric) {
+        if (text.length >= width) return text;
+        var fill = width - text.length;
+        if (flags.indexOf('-') >= 0) return text + ' '.repeat(fill);
+        if (numeric && flags.indexOf('0') >= 0) {
+          var sign = (text[0] === '-' || text[0] === '+' || text[0] === ' ') ? text[0] : '';
+          return sign + '0'.repeat(fill) + text.slice(sign.length);
+        }
+        return ' '.repeat(fill) + text;
+      }
+      function convert(spec, arg) {
+        var flags = spec[1], width = spec[2] ? Number(spec[2]) : 0;
+        var prec = spec[3] !== undefined ? Number(spec[3].slice(1) || 0) : null;
+        var conv = spec[4];
+        if (conv === '%') return pad('%', flags, width, false);
+        if (conv === 's') {
+          var str = arg === undefined ? '' : arg;
+          if (prec !== null) str = Array.from(str).slice(0, prec).join('');
+          return pad(str, flags, width, false);
+        }
+        if (conv === 'c') return pad(arg ? Array.from(arg)[0] : '', flags, width, false);
+        var num = arg === undefined ? 0 : Number(arg);
+        if (!isFinite(num)) { bad = arg; num = 0; }
+        var text;
+        if ('di'.indexOf(conv) >= 0) {
+          text = String(Math.trunc(num));
+          if (prec !== null) {
+            var neg = text[0] === '-';
+            var digits = neg ? text.slice(1) : text;
+            while (digits.length < prec) digits = '0' + digits;
+            text = (neg ? '-' : '') + digits;
+            flags = flags.replace('0', ''); // 精度があると0埋めは効かない（本物と同じ）
+          }
+        } else if ('ouxX'.indexOf(conv) >= 0) {
+          var base = conv === 'o' ? 8 : conv === 'u' ? 10 : 16;
+          text = Math.trunc(Math.abs(num)).toString(base);
+          if (conv === 'X') text = text.toUpperCase();
+          if (flags.indexOf('#') >= 0 && num !== 0) text = (conv === 'o' ? '0' : '0x') + text;
+          if (num < 0 && conv === 'u') text = String(Math.trunc(num));
+        } else if (conv === 'f' || conv === 'F') {
+          text = num.toFixed(prec === null ? 6 : prec);
+        } else if (conv === 'e' || conv === 'E') {
+          text = num.toExponential(prec === null ? 6 : prec);
+          if (conv === 'E') text = text.toUpperCase();
+        } else { // g / G
+          var p2 = prec === null || prec === 0 ? 6 : prec;
+          text = String(Number(num.toPrecision(p2)));
+          if (conv === 'G') text = text.toUpperCase();
+        }
+        if (text[0] !== '-' && 'diouxX'.indexOf(conv) < 0 || 'difFeEgG'.indexOf(conv) >= 0) {
+          if (text[0] !== '-') {
+            if (flags.indexOf('+') >= 0) text = '+' + text;
+            else if (flags.indexOf(' ') >= 0) text = ' ' + text;
+          }
+        }
+        return pad(text, flags, width, true);
+      }
+      var specRe = /%([-+ 0#]*)(\d*)(\.\d*)?([diouxXeEfFgGcs%])/g;
+      var out = '';
+      var idx = 0;
+      do {
+        var consumed = 0;
+        out += format.replace(/\\(.)|%([-+ 0#]*)(\d*)(\.\d*)?([diouxXeEfFgGcs%])/g,
+          function (m, esc, flags, width, prec, conv) {
+            if (esc !== undefined) {
+              return esc === 'n' ? '\n' : esc === 't' ? '\t' : esc === 'r' ? '\r' : esc;
+            }
+            if (conv === '%') return convert([m, flags, width, prec, conv]);
+            consumed++;
+            return convert([m, flags, width, prec, conv], rest[idx++]);
+          });
+      } while (idx < rest.length && consumed > 0);
+      var lines = out.split('\n');
+      if (lines.length && lines[lines.length - 1] === '') lines.pop();
+      lines.forEach(function (line) { print(line); });
+      if (bad !== null) { print('printf: 数じゃないよ: ' + bad, 'dim'); return false; }
     },
     // cd: 場所を移動する（本物のシェルと同じ書き方）。cd だけ・cd / ならトップへ。
     // 移動できたら何も出さない（本物のシェルと同じ）。pwd や ls で確かめられる。
