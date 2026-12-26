@@ -1,5 +1,5 @@
 /* きなこのチェス — 対局ロジック（UI側）。
-   エンジン本体は works/chess-engine.js（rookie1.0-pro、無変更）。
+   エンジン本体は works/chess-engine.js（rookie1.0-pro、コード無変更で冒頭にMIT表記のみ追加）。
    ここは見た目の裏側だけ：白＝プレイヤー、黒＝AI。
    AIの思考は Web Worker（works/chess-worker.js）の中でエンジンに任せ、
    思考中も画面が固まらないようにする。Worker が使えない環境では従来どおり同期実行する。

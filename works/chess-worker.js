@@ -1,5 +1,5 @@
 /* きなこのチェス — AI思考用 Web Worker。
-   エンジン本体（chess-engine.js、rookie1.0-pro.4）は無変更で読み込む。
+   エンジン本体（chess-engine.js、rookie1.0-pro.4）はコード無変更で読み込む（冒頭にMIT表記のみ追加）。
    メインスレッドとは FEN と指し手（from/to/promo）だけで受け渡す。
    共有メモリ（SharedArrayBuffer）は使わないので、ヘッダ設定の無い静的ホスティングでも動く。
    Worker 内に対局中の局面を1つ保持し、メイン側と着手をやり取りして
