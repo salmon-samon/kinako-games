@@ -881,6 +881,28 @@ try {
   check('terminal: numfmt の数じゃない入力は案内', newOut(before).includes('numfmt: 数じゃないよ: abc'), newOut(before));
   tin.value = 'numfmt --to=si'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
   check('terminal: numfmt は入力なしだと使い方の案内', outText().includes('使い方: numfmt'), outText());
+  // base64: 文字を base64 に変換する
+  tin.value = 'help'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: help に base64 がある', outText().includes('base64 [-d]'), outText());
+  before = tout.children.length;
+  tin.value = 'base64 hello'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: base64 hello は aGVsbG8=', newOut(before).split('\n').slice(1).join('\n') === 'aGVsbG8=', newOut(before));
+  before = tout.children.length;
+  tin.value = 'base64 しずく'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: base64 は日本語も UTF-8 で変換', newOut(before).split('\n').slice(1).join('\n') === '44GX44Ga44GP', newOut(before));
+  before = tout.children.length;
+  tin.value = 'base64 -d aGVsbG8='; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: base64 -d で戻る', newOut(before).split('\n').slice(1).join('\n') === 'hello', newOut(before));
+  before = tout.children.length;
+  tin.value = 'printf hello\\n | base64'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: base64 はパイプ入力を変換', newOut(before).split('\n').slice(1).join('\n') === 'aGVsbG8=', newOut(before));
+  before = tout.children.length;
+  tin.value = 'printf hello\\n | base64 | base64 -d'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: base64 の往復', newOut(before).split('\n').slice(1).join('\n') === 'hello', newOut(before));
+  tin.value = 'base64 -d !!!'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: base64 -d の戻せない入力は案内', outText().includes('base64: 戻せない入力だよ'), outText());
+  tin.value = 'base64'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: base64 は入力なしだと使い方の案内', outText().includes('使い方: base64'), outText());
   tin.value = 'help seq'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
   check('terminal: help seq は使い方だけ出す', outText().includes('seq [-w] [最初 [増分]] 最後'), outText());
   tin.value = 'which cal'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });

@@ -111,6 +111,7 @@
     { keys: ['dirname'], line: '  dirname <パス>...  パスの親の部分を出す（dirname packs/terminal/terminal.js は packs/terminal）' },
     { keys: ['factor'], line: '  factor <数>...  素因数分解する（factor 360 は 360: 2 2 2 3 3 5）' },
     { keys: ['numfmt'], line: '  numfmt [--to=si|iec|iec-i] [数...]  数を読みやすく整える（numfmt --to=si 1000000 は 1.0M、引数なしならパイプ入力）' },
+    { keys: ['base64'], line: '  base64 [-d] [文字...]  文字を base64 に変換する（base64 hello は aGVsbG8=、-d で戻す、引数なしならパイプ入力）' },
     { keys: ['cd'], line: '  cd <場所>      場所を移動する（cd / cd works / cd ..）' },
     { keys: ['pwd'], line: '  pwd           いまいる場所' },
     { keys: ['ls'], line: '  ls [場所]       サイトの中身を一覧する（場所を付けないと今いる場所）' },
@@ -777,6 +778,59 @@
         }
         print((n < 0 ? '-' : '') + text + suffixes[idx]);
       });
+      // 成否は案内（dim）で伝わる。true を返すと非同期扱いになるので返さない
+    },
+    // base64: 文字を base64 に変換する（本物のシェルと同じ書き方、v1.8.27.0）。
+    // 引数は空白でつないだ文字（末尾の改行なし）、引数がなければパイプ入力（行単位で渡る）。
+    // -d で戻す。UTF-8 で変換するので日本語も通る（base64 しずく は 44GX44Ga44GP）。
+    // 出力は本物と同じく76文字で折り返す。戻せない入力は案内を出す。
+    base64: function (args, stdin) {
+      var usage = '使い方: base64 [-d] [文字...]（例: base64 hello / printf hello\\n | base64 / base64 -d aGVsbG8=）';
+      var decode = false, words = [];
+      for (var i = 0; i < args.length; i++) {
+        if (args[i] === '-d' || args[i] === '--decode') decode = true;
+        else if (args[i][0] === '-' && args[i].length > 1) { print(usage, 'dim'); return false; }
+        else words.push(args[i]);
+      }
+      var text;
+      if (words.length) text = words.join(' ');
+      else if (stdin !== null) text = stdin;
+      else { print(usage, 'dim'); return false; }
+      var ABC = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+      if (!decode) {
+        var bytes = unescape(encodeURIComponent(text)), out = '';
+        for (var b = 0; b < bytes.length; b += 3) {
+          var n = bytes.charCodeAt(b) << 16 |
+            (b + 1 < bytes.length ? bytes.charCodeAt(b + 1) << 8 : 0) |
+            (b + 2 < bytes.length ? bytes.charCodeAt(b + 2) : 0);
+          out += ABC[(n >> 18) & 63] + ABC[(n >> 12) & 63] +
+            (b + 1 < bytes.length ? ABC[(n >> 6) & 63] : '=') +
+            (b + 2 < bytes.length ? ABC[n & 63] : '=');
+        }
+        for (var w = 0; w < out.length; w += 76) print(out.slice(w, w + 76));
+        if (!out) print('');
+      } else {
+        var clean = text.replace(/\s+/g, '');
+        if (!/^[A-Za-z0-9+/]*={0,2}$/.test(clean) || clean.length % 4 === 1) {
+          print('base64: 戻せない入力だよ: ' + text.trim(), 'dim'); return false;
+        }
+        var bin = '';
+        for (var c = 0; c < clean.length; c += 4) {
+          var vals = [0, 1, 2, 3].map(function (k) {
+            var ch = clean[c + k];
+            return ch === undefined || ch === '=' ? -1 : ABC.indexOf(ch);
+          });
+          var m = (vals[0] << 18) | (vals[1] << 12) | ((vals[2] < 0 ? 0 : vals[2]) << 6) | (vals[3] < 0 ? 0 : vals[3]);
+          bin += String.fromCharCode((m >> 16) & 255);
+          if (vals[2] >= 0) bin += String.fromCharCode((m >> 8) & 255);
+          if (vals[3] >= 0) bin += String.fromCharCode(m & 255);
+        }
+        var decoded;
+        try { decoded = decodeURIComponent(escape(bin)); }
+        catch (e) { print('base64: 戻せない入力だよ: ' + text.trim(), 'dim'); return false; }
+        inputLines(decoded).forEach(function (line) { print(line); });
+        if (!decoded) print('');
+      }
       // 成否は案内（dim）で伝わる。true を返すと非同期扱いになるので返さない
     },
     // cd: 場所を移動する（本物のシェルと同じ書き方）。cd だけ・cd / ならトップへ。
