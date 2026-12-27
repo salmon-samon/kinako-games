@@ -110,6 +110,7 @@
     { keys: ['basename'], line: '  basename [-a] [-s <末尾>] <パス>...  パスの最後の部分を出す（basename packs/terminal/terminal.js / basename notes.md .md）' },
     { keys: ['dirname'], line: '  dirname <パス>...  パスの親の部分を出す（dirname packs/terminal/terminal.js は packs/terminal）' },
     { keys: ['factor'], line: '  factor <数>...  素因数分解する（factor 360 は 360: 2 2 2 3 3 5）' },
+    { keys: ['numfmt'], line: '  numfmt [--to=si|iec|iec-i] [数...]  数を読みやすく整える（numfmt --to=si 1000000 は 1.0M、引数なしならパイプ入力）' },
     { keys: ['cd'], line: '  cd <場所>      場所を移動する（cd / cd works / cd ..）' },
     { keys: ['pwd'], line: '  pwd           いまいる場所' },
     { keys: ['ls'], line: '  ls [場所]       サイトの中身を一覧する（場所を付けないと今いる場所）' },
@@ -733,7 +734,50 @@
         if (rest > 1) factors.push(rest);
         print(n + ': ' + factors.join(' '));
       });
-      return !failed;
+      // 成否は案内（dim）で伝わる。true を返すと非同期扱いになるので返さない
+    },
+    // numfmt: 数を読みやすく整える（本物のシェルと同じ書き方、v1.8.26.0）。
+    // --to=si は 1000 ごと（K M G…）、--to=iec は 1024 ごと（K M G…）、
+    // --to=iec-i は Ki Mi 形式。引数がなければパイプ入力の各行を変換する。
+    // 本物と同じく切り上げで整える（999499 は 1.0M、10500 は 11K）。
+    numfmt: function (args, stdin) {
+      var usage = '使い方: numfmt [--to=si|iec|iec-i] [数...]（例: numfmt --to=si 1000000 / seq 3 | numfmt --to=si）';
+      var to = null, nums = [];
+      for (var i = 0; i < args.length; i++) {
+        var a = args[i], m;
+        if ((m = a.match(/^--to=(si|iec|iec-i)$/))) to = m[1];
+        else if (a === '--to' && i + 1 < args.length && /^(si|iec|iec-i)$/.test(args[i + 1])) to = args[++i];
+        else if (a[0] === '-' && !/^-\d/.test(a)) { print(usage, 'dim'); return false; }
+        else nums.push(a);
+      }
+      if (!nums.length) {
+        if (stdin === null) { print(usage, 'dim'); return false; }
+        nums = inputLines(stdin).map(function (l) { return l.trim(); }).filter(function (l) { return l !== ''; });
+      }
+      var base = to === 'si' ? 1000 : 1024;
+      var suffixes = to === 'iec-i' ? ['Ki', 'Mi', 'Gi', 'Ti', 'Pi', 'Ei'] : ['K', 'M', 'G', 'T', 'P', 'E'];
+      var failed = false;
+      nums.forEach(function (a) {
+        var n = Number(a);
+        if (!isFinite(n) || a === '') {
+          print('numfmt: 数じゃないよ: ' + a, 'dim');
+          failed = true;
+          return;
+        }
+        if (!to || Math.abs(n) < base) { print(String(n)); return; }
+        var v = Math.abs(n), idx = -1;
+        while (v >= base && idx < suffixes.length - 1) { v /= base; idx++; }
+        var text;
+        if (v < 10) {
+          v = Math.ceil(v * 10) / 10;
+          if (v >= base && idx < suffixes.length - 1) { v /= base; idx++; }
+          text = v.toFixed(1);
+        } else {
+          text = String(Math.ceil(v));
+        }
+        print((n < 0 ? '-' : '') + text + suffixes[idx]);
+      });
+      // 成否は案内（dim）で伝わる。true を返すと非同期扱いになるので返さない
     },
     // cd: 場所を移動する（本物のシェルと同じ書き方）。cd だけ・cd / ならトップへ。
     // 移動できたら何も出さない（本物のシェルと同じ）。pwd や ls で確かめられる。
