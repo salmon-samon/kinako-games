@@ -839,6 +839,25 @@ try {
   check('terminal: dirname は末尾の/を落とす', newOut(before).split('\n').slice(1).join('\n') === '.', newOut(before));
   tin.value = 'dirname'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
   check('terminal: dirname は引数なしだと使い方の案内', outText().includes('使い方: dirname'), outText());
+  // factor: 素因数分解
+  tin.value = 'help'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: help に factor がある', outText().includes('factor <数>'), outText());
+  before = tout.children.length;
+  tin.value = 'factor 360'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: factor 360 は素因数分解', newOut(before).split('\n').slice(1).join('\n') === '360: 2 2 2 3 3 5', newOut(before));
+  before = tout.children.length;
+  tin.value = 'factor 97 100'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: factor は素数と複数引数', newOut(before).split('\n').slice(1).join('\n') === '97: 97\n100: 2 2 5 5', newOut(before));
+  tin.value = 'factor 1'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: factor 1 は案内', outText().includes('factor: 2以上の整数にしてね: 1'), outText());
+  tin.value = 'factor 0'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: factor 0 は案内', outText().includes('factor: 2以上の整数にしてね: 0'), outText());
+  tin.value = 'factor -5'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: factor の負数は案内', outText().includes('factor: 2以上の整数にしてね: -5'), outText());
+  tin.value = 'factor 3.5'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: factor の非整数は案内', outText().includes('factor: 2以上の整数にしてね: 3.5'), outText());
+  tin.value = 'factor'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: factor は引数なしだと使い方の案内', outText().includes('使い方: factor'), outText());
   tin.value = 'help seq'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
   check('terminal: help seq は使い方だけ出す', outText().includes('seq [-w] [最初 [増分]] 最後'), outText());
   tin.value = 'which cal'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });

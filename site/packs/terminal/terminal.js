@@ -109,6 +109,7 @@
     { keys: ['printf'], line: '  printf <書式> [引数...]  書式で整えて出す（printf %05d\\n 42 / printf %s\\n a b、%s %d %f・幅・0埋め・左寄せ・\\n \\t）' },
     { keys: ['basename'], line: '  basename [-a] [-s <末尾>] <パス>...  パスの最後の部分を出す（basename packs/terminal/terminal.js / basename notes.md .md）' },
     { keys: ['dirname'], line: '  dirname <パス>...  パスの親の部分を出す（dirname packs/terminal/terminal.js は packs/terminal）' },
+    { keys: ['factor'], line: '  factor <数>...  素因数分解する（factor 360 は 360: 2 2 2 3 3 5）' },
     { keys: ['cd'], line: '  cd <場所>      場所を移動する（cd / cd works / cd ..）' },
     { keys: ['pwd'], line: '  pwd           いまいる場所' },
     { keys: ['ls'], line: '  ls [場所]       サイトの中身を一覧する（場所を付けないと今いる場所）' },
@@ -710,6 +711,29 @@
         else if (name.indexOf('//') === 0 && name[2] !== '/' && dir[0] === '/' && dir[1] !== '/') dir = '/' + dir;
         print(dir);
       });
+    },
+    // factor: 素因数分解する（本物のシェルと同じ書き方、v1.8.25.0）。
+    // factor 360 は「360: 2 2 2 3 3 5」、素数はそのまま。複数引数可。
+    // 1・0・負数・非整数は案内を出す（本物は 1: / 0: と出すが、ここは案内に寄せる）。
+    factor: function (args) {
+      var usage = '使い方: factor <数>...（例: factor 360 / factor 97 100）';
+      if (!args.length) { print(usage, 'dim'); return false; }
+      var failed = false;
+      args.forEach(function (a) {
+        var n = Number(a);
+        if (!Number.isInteger(n) || n < 2) {
+          print('factor: 2以上の整数にしてね: ' + a, 'dim');
+          failed = true;
+          return;
+        }
+        var rest = n, factors = [];
+        for (var d = 2; d * d <= rest; d += d === 2 ? 1 : 2) {
+          while (rest % d === 0) { factors.push(d); rest /= d; }
+        }
+        if (rest > 1) factors.push(rest);
+        print(n + ': ' + factors.join(' '));
+      });
+      return !failed;
     },
     // cd: 場所を移動する（本物のシェルと同じ書き方）。cd だけ・cd / ならトップへ。
     // 移動できたら何も出さない（本物のシェルと同じ）。pwd や ls で確かめられる。
