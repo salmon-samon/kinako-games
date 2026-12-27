@@ -903,6 +903,25 @@ try {
   check('terminal: base64 -d の戻せない入力は案内', outText().includes('base64: 戻せない入力だよ'), outText());
   tin.value = 'base64'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
   check('terminal: base64 は入力なしだと使い方の案内', outText().includes('使い方: base64'), outText());
+  // od: バイト列を出す
+  tin.value = 'help'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: help に od がある', outText().includes('od [-c] [-An -tx1]'), outText());
+  before = tout.children.length;
+  tin.value = 'printf abc\\n | od -c'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: od -c は文字表示', newOut(before).split('\n').slice(1).join('\n') === '0000000   a   b   c\n0000003', JSON.stringify(newOut(before)));
+  before = tout.children.length;
+  tin.value = 'printf abc\\n | od -An -tx1'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: od -An -tx1 は16進', newOut(before).split('\n').slice(1).join('\n') === ' 61 62 63', JSON.stringify(newOut(before)));
+  before = tout.children.length;
+  tin.value = 'printf あ\\n | od -An -tx1'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: od はUTF-8のバイト列', newOut(before).split('\n').slice(1).join('\n') === ' e3 81 82', JSON.stringify(newOut(before)));
+  before = tout.children.length;
+  tin.value = 'printf a\\tb\\n | od -c'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: od -c のタブはエスケープ', newOut(before).split('\n').slice(1).join('\n') === '0000000   a  \\t   b\n0000003', JSON.stringify(newOut(before)));
+  tin.value = 'od -z'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: od の知らないオプションは使い方の案内', outText().includes('使い方: od'), outText());
+  tin.value = 'od'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: od は入力なしだと使い方の案内', outText().includes('使い方: od'), outText());
   tin.value = 'help seq'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
   check('terminal: help seq は使い方だけ出す', outText().includes('seq [-w] [最初 [増分]] 最後'), outText());
   tin.value = 'which cal'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });

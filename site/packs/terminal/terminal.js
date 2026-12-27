@@ -112,6 +112,7 @@
     { keys: ['factor'], line: '  factor <数>...  素因数分解する（factor 360 は 360: 2 2 2 3 3 5）' },
     { keys: ['numfmt'], line: '  numfmt [--to=si|iec|iec-i] [数...]  数を読みやすく整える（numfmt --to=si 1000000 は 1.0M、引数なしならパイプ入力）' },
     { keys: ['base64'], line: '  base64 [-d] [文字...]  文字を base64 に変換する（base64 hello は aGVsbG8=、-d で戻す、引数なしならパイプ入力）' },
+    { keys: ['od'], line: '  od [-c] [-An -tx1] [<ファイル>]  バイト列を出す（printf abc\\\\n | od -c / od -An -tx1 notes.md）' },
     { keys: ['cd'], line: '  cd <場所>      場所を移動する（cd / cd works / cd ..）' },
     { keys: ['pwd'], line: '  pwd           いまいる場所' },
     { keys: ['ls'], line: '  ls [場所]       サイトの中身を一覧する（場所を付けないと今いる場所）' },
@@ -832,6 +833,51 @@
         if (!decoded) print('');
       }
       // 成否は案内（dim）で伝わる。true を返すと非同期扱いになるので返さない
+    },
+    // od: バイト列を出す（本物のシェルと同じ書き方、v1.8.28.0）。
+    // -c は文字表示（\n \t はエスケープ）、-An -tx1 はアドレスなし16進。
+    // 既定は本物と同じ8進ワード表示。入力は UTF-8 のバイト列として扱う。
+    // 引数がなければパイプ入力、ファイルも読める。
+    od: function (args, stdin, done) {
+      var usage = '使い方: od [-c] [-An -tx1] [<ファイル>]（例: printf abc\\n | od -c / od -An -tx1 notes.md）';
+      var mode = 'o', noAddr = false, files = [];
+      for (var i = 0; i < args.length; i++) {
+        var a = args[i];
+        if (a === '-c') mode = 'c';
+        else if (a === '-An' || a === '-A' && args[i + 1] === 'n') { noAddr = true; if (a === '-A') i++; }
+        else if (a === '-tx1' || a === '-t' && args[i + 1] === 'x1') { mode = 'x'; if (a === '-t') i++; }
+        else if (a === '-Antx1' || a === '-tx1An') { noAddr = true; mode = 'x'; }
+        else if (a[0] === '-') { print(usage, 'dim'); return false; }
+        else files.push(a);
+      }
+      if (files.length > 1 || (files.length === 0 && stdin === null)) { print(usage, 'dim'); return false; }
+      return readInput(files.length ? files[0] : null, stdin, function (text) {
+        var raw = unescape(encodeURIComponent(text));
+        var bytes = [];
+        for (var b = 0; b < raw.length; b++) bytes.push(raw.charCodeAt(b));
+        function addr(n) { return ('0000000' + n.toString(8)).slice(-7); }
+        for (var off = 0; off < bytes.length; off += 16) {
+          var chunk = bytes.slice(off, off + 16);
+          var line = noAddr ? '' : addr(off);
+          if (mode === 'x') {
+            line += chunk.map(function (b) { return ' ' + ('0' + b.toString(16)).slice(-2); }).join('');
+          } else if (mode === 'c') {
+            line += chunk.map(function (b) {
+              var t = b === 10 ? '\\n' : b === 9 ? '\\t' : b === 13 ? '\\r' : b === 0 ? '\\0'
+                : b >= 32 && b < 127 ? String.fromCharCode(b)
+                : ('000' + b.toString(8)).slice(-3);
+              return ('    ' + t).slice(-4);
+            }).join('');
+          } else {
+            for (var w = 0; w < chunk.length; w += 2) {
+              var word = chunk[w] | ((chunk[w + 1] || 0) << 8);
+              line += ' ' + ('000000' + word.toString(8)).slice(-6);
+            }
+          }
+          print(line);
+        }
+        if (!noAddr) print(addr(bytes.length));
+      }, done);
     },
     // cd: 場所を移動する（本物のシェルと同じ書き方）。cd だけ・cd / ならトップへ。
     // 移動できたら何も出さない（本物のシェルと同じ）。pwd や ls で確かめられる。
