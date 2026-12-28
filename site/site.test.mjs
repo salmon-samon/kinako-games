@@ -922,6 +922,22 @@ try {
   check('terminal: od の知らないオプションは使い方の案内', outText().includes('使い方: od'), outText());
   tin.value = 'od'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
   check('terminal: od は入力なしだと使い方の案内', outText().includes('使い方: od'), outText());
+  // cksum: チェックサムとバイト数（値は本物の cksum と同じ）
+  tin.value = 'help'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: help に cksum がある', outText().includes('cksum [<ファイル>]'), outText());
+  before = tout.children.length;
+  tin.value = 'printf hello\\n | cksum'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: cksum は本物と同じ値', newOut(before).split('\n').slice(1).join('\n') === '3287646509 5', JSON.stringify(newOut(before)));
+  before = tout.children.length;
+  tin.value = 'printf あ\\n | cksum'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: cksum はUTF-8のバイト列', newOut(before).split('\n').slice(1).join('\n') === '3223791969 3', JSON.stringify(newOut(before)));
+  before = tout.children.length;
+  tin.value = 'printf abc\\n | cksum'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: cksum abc', newOut(before).split('\n').slice(1).join('\n') === '1219131554 3', JSON.stringify(newOut(before)));
+  tin.value = 'cksum -z'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: cksum の知らないオプションは使い方の案内', outText().includes('使い方: cksum'), outText());
+  tin.value = 'cksum'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: cksum は入力なしだと使い方の案内', outText().includes('使い方: cksum'), outText());
   tin.value = 'help seq'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
   check('terminal: help seq は使い方だけ出す', outText().includes('seq [-w] [最初 [増分]] 最後'), outText());
   tin.value = 'which cal'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });

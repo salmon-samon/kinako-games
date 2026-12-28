@@ -113,6 +113,7 @@
     { keys: ['numfmt'], line: '  numfmt [--to=si|iec|iec-i] [数...]  数を読みやすく整える（numfmt --to=si 1000000 は 1.0M、引数なしならパイプ入力）' },
     { keys: ['base64'], line: '  base64 [-d] [文字...]  文字を base64 に変換する（base64 hello は aGVsbG8=、-d で戻す、引数なしならパイプ入力）' },
     { keys: ['od'], line: '  od [-c] [-An -tx1] [<ファイル>]  バイト列を出す（printf abc\\\\n | od -c / od -An -tx1 notes.md）' },
+    { keys: ['cksum'], line: '  cksum [<ファイル>]  チェックサムとバイト数を出す（printf hello\\\\n | cksum は 3287646509 5 / cksum notes.md）' },
     { keys: ['cd'], line: '  cd <場所>      場所を移動する（cd / cd works / cd ..）' },
     { keys: ['pwd'], line: '  pwd           いまいる場所' },
     { keys: ['ls'], line: '  ls [場所]       サイトの中身を一覧する（場所を付けないと今いる場所）' },
@@ -877,6 +878,33 @@
           print(line);
         }
         if (!noAddr) print(addr(bytes.length));
+      }, done);
+    },
+    // cksum: チェックサムとバイト数を出す（本物のシェルと同じ書き方、v1.8.29.0）。
+    // CRC は POSIX cksum の方式（多項式 0x04c11db7、末尾に長さを足して反転）で、
+    // 本物と同じ値になる（printf hello の入力は 3287646509 5）。入力は UTF-8 の
+    // バイト列として扱う。引数がなければパイプ入力、ファイルも読める。
+    cksum: function (args, stdin, done) {
+      var usage = '使い方: cksum [<ファイル>]（例: printf hello\\n | cksum / cksum notes.md）';
+      var files = [];
+      for (var i = 0; i < args.length; i++) {
+        if (args[i][0] === '-') { print(usage, 'dim'); return false; }
+        files.push(args[i]);
+      }
+      if (files.length > 1 || (files.length === 0 && stdin === null)) { print(usage, 'dim'); return false; }
+      return readInput(files.length ? files[0] : null, stdin, function (text) {
+        var raw = unescape(encodeURIComponent(text));
+        var table = [];
+        for (var t = 0; t < 256; t++) {
+          var c = t << 24;
+          for (var k = 0; k < 8; k++) c = (c & 0x80000000) ? ((c << 1) ^ 0x04c11db7) : (c << 1);
+          table.push(c);
+        }
+        var crc = 0;
+        function feed(b) { crc = (crc << 8) ^ table[((crc >>> 24) ^ b) & 255]; }
+        for (var b = 0; b < raw.length; b++) feed(raw.charCodeAt(b));
+        for (var n = raw.length; n > 0; n = Math.floor(n / 256)) feed(n & 255);
+        print((~crc >>> 0) + ' ' + raw.length + (files.length ? ' ' + files[0] : ''));
       }, done);
     },
     // cd: 場所を移動する（本物のシェルと同じ書き方）。cd だけ・cd / ならトップへ。
