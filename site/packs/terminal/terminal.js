@@ -114,6 +114,7 @@
     { keys: ['base64'], line: '  base64 [-d] [文字...]  文字を base64 に変換する（base64 hello は aGVsbG8=、-d で戻す、引数なしならパイプ入力）' },
     { keys: ['od'], line: '  od [-c] [-An -tx1] [<ファイル>]  バイト列を出す（printf abc\\\\n | od -c / od -An -tx1 notes.md）' },
     { keys: ['cksum'], line: '  cksum [<ファイル>]  チェックサムとバイト数を出す（printf hello\\\\n | cksum は 3287646509 5 / cksum notes.md）' },
+    { keys: ['md5sum'], line: '  md5sum [<ファイル>]  MD5ハッシュを出す（printf hello\\\\n | md5sum は 5d41402abc4b2a76b9719d911017c592  - / md5sum notes.md）' },
     { keys: ['cd'], line: '  cd <場所>      場所を移動する（cd / cd works / cd ..）' },
     { keys: ['pwd'], line: '  pwd           いまいる場所' },
     { keys: ['ls'], line: '  ls [場所]       サイトの中身を一覧する（場所を付けないと今いる場所）' },
@@ -905,6 +906,60 @@
         for (var b = 0; b < raw.length; b++) feed(raw.charCodeAt(b));
         for (var n = raw.length; n > 0; n = Math.floor(n / 256)) feed(n & 255);
         print((~crc >>> 0) + ' ' + raw.length + (files.length ? ' ' + files[0] : ''));
+      }, done);
+    },
+    // md5sum: MD5ハッシュを出す（本物のシェルと同じ書き方、v1.8.30.0）。
+    // 本物と同じ値になる（printf hello の入力は 5d41402abc4b2a76b9719d911017c592）。
+    // 入力は UTF-8 のバイト列として扱う。引数がなければパイプ入力で、名前の所は
+    // 本物と同じく - になる。ファイルも読めて、そのときはファイル名が付く。
+    md5sum: function (args, stdin, done) {
+      var usage = '使い方: md5sum [<ファイル>]（例: printf hello\\n | md5sum / md5sum notes.md）';
+      var files = [];
+      for (var i = 0; i < args.length; i++) {
+        if (args[i][0] === '-') { print(usage, 'dim'); return false; }
+        files.push(args[i]);
+      }
+      if (files.length > 1 || (files.length === 0 && stdin === null)) { print(usage, 'dim'); return false; }
+      return readInput(files.length ? files[0] : null, stdin, function (text) {
+        var raw = unescape(encodeURIComponent(text));
+        var bytes = [];
+        for (var b = 0; b < raw.length; b++) bytes.push(raw.charCodeAt(b));
+        var bitLen = bytes.length * 8;
+        bytes.push(0x80);
+        while (bytes.length % 64 !== 56) bytes.push(0);
+        for (var l = 0; l < 8; l++) { bytes.push(bitLen % 256); bitLen = Math.floor(bitLen / 256); }
+        var S = [7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22,
+                 5, 9, 14, 20, 5, 9, 14, 20, 5, 9, 14, 20, 5, 9, 14, 20,
+                 4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23,
+                 6, 10, 15, 21, 6, 10, 15, 21, 6, 10, 15, 21, 6, 10, 15, 21];
+        var a0 = 0x67452301, b0 = 0xefcdab89, c0 = 0x98badcfe, d0 = 0x10325476;
+        for (var off = 0; off < bytes.length; off += 64) {
+          var M = [];
+          for (var w = 0; w < 16; w++) {
+            var p = off + w * 4;
+            M.push((bytes[p] | (bytes[p + 1] << 8) | (bytes[p + 2] << 16) | (bytes[p + 3] << 24)) >>> 0);
+          }
+          var A = a0, B = b0, C = c0, D = d0;
+          for (var r = 0; r < 64; r++) {
+            var F, g;
+            if (r < 16) { F = (B & C) | (~B & D); g = r; }
+            else if (r < 32) { F = (D & B) | (~D & C); g = (5 * r + 1) % 16; }
+            else if (r < 48) { F = B ^ C ^ D; g = (3 * r + 5) % 16; }
+            else { F = C ^ (B | ~D); g = (7 * r) % 16; }
+            var K = Math.floor(Math.abs(Math.sin(r + 1)) * 4294967296);
+            var tmp = D; D = C; C = B;
+            var sum = (A + F + K + M[g]) >>> 0;
+            B = (B + ((sum << S[r]) | (sum >>> (32 - S[r])))) >>> 0;
+            A = tmp;
+          }
+          a0 = (a0 + A) >>> 0; b0 = (b0 + B) >>> 0; c0 = (c0 + C) >>> 0; d0 = (d0 + D) >>> 0;
+        }
+        var hex = [a0, b0, c0, d0].map(function (v) {
+          var s = '';
+          for (var q = 0; q < 4; q++) { s += ('0' + ((v >>> (q * 8)) & 255).toString(16)).slice(-2); }
+          return s;
+        }).join('');
+        print(hex + '  ' + (files.length ? files[0] : '-'));
       }, done);
     },
     // cd: 場所を移動する（本物のシェルと同じ書き方）。cd だけ・cd / ならトップへ。

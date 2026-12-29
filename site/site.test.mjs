@@ -938,6 +938,26 @@ try {
   check('terminal: cksum の知らないオプションは使い方の案内', outText().includes('使い方: cksum'), outText());
   tin.value = 'cksum'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
   check('terminal: cksum は入力なしだと使い方の案内', outText().includes('使い方: cksum'), outText());
+  // md5sum: MD5ハッシュ（値は本物の md5sum と同じ）
+  tin.value = 'help'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: help に md5sum がある', outText().includes('md5sum [<ファイル>]'), outText());
+  before = tout.children.length;
+  tin.value = 'printf hello\\n | md5sum'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: md5sum は本物と同じ値', newOut(before).split('\n').slice(1).join('\n') === '5d41402abc4b2a76b9719d911017c592  -', JSON.stringify(newOut(before)));
+  before = tout.children.length;
+  tin.value = 'printf abc\\n | md5sum'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: md5sum abc', newOut(before).split('\n').slice(1).join('\n') === '900150983cd24fb0d6963f7d28e17f72  -', JSON.stringify(newOut(before)));
+  before = tout.children.length;
+  tin.value = 'printf あ\\n | md5sum'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: md5sum はUTF-8のバイト列', newOut(before).split('\n').slice(1).join('\n') === '8c0c3027e3cfc3d644caab3847a505b0  -', JSON.stringify(newOut(before)));
+  before = tout.children.length;
+  tin.value = 'seq 100 | md5sum'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  // パイプは行を \n でつなぐので末尾の改行は付かない。その文字列の本物の md5sum と同じ値
+  check('terminal: md5sum は64バイト超でも本物と同じ値', newOut(before).split('\n').slice(1).join('\n') === 'b536474ba1724829fcd561697014f6a1  -', JSON.stringify(newOut(before)));
+  tin.value = 'md5sum -z'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: md5sum の知らないオプションは使い方の案内', outText().includes('使い方: md5sum'), outText());
+  tin.value = 'md5sum'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: md5sum は入力なしだと使い方の案内', outText().includes('使い方: md5sum'), outText());
   tin.value = 'help seq'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
   check('terminal: help seq は使い方だけ出す', outText().includes('seq [-w] [最初 [増分]] 最後'), outText());
   tin.value = 'which cal'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
