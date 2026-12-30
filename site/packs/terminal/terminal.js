@@ -115,6 +115,7 @@
     { keys: ['od'], line: '  od [-c] [-An -tx1] [<ファイル>]  バイト列を出す（printf abc\\\\n | od -c / od -An -tx1 notes.md）' },
     { keys: ['cksum'], line: '  cksum [<ファイル>]  チェックサムとバイト数を出す（printf hello\\\\n | cksum は 3287646509 5 / cksum notes.md）' },
     { keys: ['md5sum'], line: '  md5sum [<ファイル>]  MD5ハッシュを出す（printf hello\\\\n | md5sum は 5d41402abc4b2a76b9719d911017c592  - / md5sum notes.md）' },
+    { keys: ['sha256sum'], line: '  sha256sum [<ファイル>]  SHA-256ハッシュを出す（printf hello\\\\n | sha256sum は 2cf24dba…9824  - / sha256sum notes.md）' },
     { keys: ['cd'], line: '  cd <場所>      場所を移動する（cd / cd works / cd ..）' },
     { keys: ['pwd'], line: '  pwd           いまいる場所' },
     { keys: ['ls'], line: '  ls [場所]       サイトの中身を一覧する（場所を付けないと今いる場所）' },
@@ -959,6 +960,65 @@
           for (var q = 0; q < 4; q++) { s += ('0' + ((v >>> (q * 8)) & 255).toString(16)).slice(-2); }
           return s;
         }).join('');
+        print(hex + '  ' + (files.length ? files[0] : '-'));
+      }, done);
+    },
+    // sha256sum: SHA-256ハッシュを出す（本物のシェルと同じ書き方、v1.8.31.0）。
+    // 本物と同じ値になる（printf hello の入力は 2cf24dba…9824）。
+    // 入力は UTF-8 のバイト列として扱う。引数がなければパイプ入力で、名前の所は
+    // 本物と同じく - になる。ファイルも読めて、そのときはファイル名が付く。
+    sha256sum: function (args, stdin, done) {
+      var usage = '使い方: sha256sum [<ファイル>]（例: printf hello\\n | sha256sum / sha256sum notes.md）';
+      var files = [];
+      for (var i = 0; i < args.length; i++) {
+        if (args[i][0] === '-') { print(usage, 'dim'); return false; }
+        files.push(args[i]);
+      }
+      if (files.length > 1 || (files.length === 0 && stdin === null)) { print(usage, 'dim'); return false; }
+      return readInput(files.length ? files[0] : null, stdin, function (text) {
+        var raw = unescape(encodeURIComponent(text));
+        var bytes = [];
+        for (var b = 0; b < raw.length; b++) bytes.push(raw.charCodeAt(b));
+        var bitLen = bytes.length * 8;
+        bytes.push(0x80);
+        while (bytes.length % 64 !== 56) bytes.push(0);
+        // 長さは64ビット・ビッグエンディアン（ここで扱う大きさでは上位は0）
+        for (var l = 7; l >= 0; l--) bytes.push(Math.floor(bitLen / Math.pow(256, l)) % 256);
+        var K = [
+          0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,
+          0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,
+          0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,
+          0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,
+          0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,
+          0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,
+          0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,
+          0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2];
+        var H = [0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19];
+        function rotr(x,n){ return ((x>>>n)|(x<<(32-n)))>>>0; }
+        for (var off = 0; off < bytes.length; off += 64) {
+          var w = [];
+          for (var t = 0; t < 16; t++) {
+            var p = off + t * 4;
+            w.push(((bytes[p]<<24)|(bytes[p+1]<<16)|(bytes[p+2]<<8)|bytes[p+3])>>>0);
+          }
+          for (var t2 = 16; t2 < 64; t2++) {
+            var s0 = (rotr(w[t2-15],7) ^ rotr(w[t2-15],18) ^ (w[t2-15]>>>3))>>>0;
+            var s1 = (rotr(w[t2-2],17) ^ rotr(w[t2-2],19) ^ (w[t2-2]>>>10))>>>0;
+            w.push((w[t2-16]+s0+w[t2-7]+s1)>>>0);
+          }
+          var a=H[0],bb=H[1],c=H[2],d=H[3],e=H[4],f=H[5],g=H[6],h=H[7];
+          for (var r = 0; r < 64; r++) {
+            var S1=(rotr(e,6)^rotr(e,11)^rotr(e,25))>>>0;
+            var ch=((e&f)^(~e&g))>>>0;
+            var temp1=(h+S1+ch+K[r]+w[r])>>>0;
+            var S0=(rotr(a,2)^rotr(a,13)^rotr(a,22))>>>0;
+            var maj=((a&bb)^(a&c)^(bb&c))>>>0;
+            var temp2=(S0+maj)>>>0;
+            h=g; g=f; f=e; e=(d+temp1)>>>0; d=c; c=bb; bb=a; a=(temp1+temp2)>>>0;
+          }
+          H=[(H[0]+a)>>>0,(H[1]+bb)>>>0,(H[2]+c)>>>0,(H[3]+d)>>>0,(H[4]+e)>>>0,(H[5]+f)>>>0,(H[6]+g)>>>0,(H[7]+h)>>>0];
+        }
+        var hex=H.map(function(v){ return ('0000000'+v.toString(16)).slice(-8); }).join('');
         print(hex + '  ' + (files.length ? files[0] : '-'));
       }, done);
     },

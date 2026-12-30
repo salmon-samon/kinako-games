@@ -958,6 +958,25 @@ try {
   check('terminal: md5sum の知らないオプションは使い方の案内', outText().includes('使い方: md5sum'), outText());
   tin.value = 'md5sum'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
   check('terminal: md5sum は入力なしだと使い方の案内', outText().includes('使い方: md5sum'), outText());
+  // sha256sum: SHA-256ハッシュ（値は本物の sha256sum と同じ）
+  tin.value = 'help'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: help に sha256sum がある', outText().includes('sha256sum [<ファイル>]'), outText());
+  before = tout.children.length;
+  tin.value = 'printf hello\\n | sha256sum'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: sha256sum は本物と同じ値', newOut(before).split('\n').slice(1).join('\n') === '2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824  -', JSON.stringify(newOut(before)));
+  before = tout.children.length;
+  tin.value = 'printf abc\\n | sha256sum'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: sha256sum abc', newOut(before).split('\n').slice(1).join('\n') === 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad  -', JSON.stringify(newOut(before)));
+  before = tout.children.length;
+  tin.value = 'printf あ\\n | sha256sum'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: sha256sum はUTF-8のバイト列', newOut(before).split('\n').slice(1).join('\n') === 'dc5a4d3d82f7e15792959dc661538ae0e541ce66494516f5c9cfd9cd3308494d  -', JSON.stringify(newOut(before)));
+  before = tout.children.length;
+  tin.value = 'seq 100 | sha256sum'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: sha256sum は64バイト超でも本物と同じ値', newOut(before).split('\n').slice(1).join('\n') === '4187fe63fa78d8b4333e6ffc9122e0273ddf90251ced32e1e5b398639c193c87  -', JSON.stringify(newOut(before)));
+  tin.value = 'sha256sum -z'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: sha256sum の知らないオプションは使い方の案内', outText().includes('使い方: sha256sum'), outText());
+  tin.value = 'sha256sum'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: sha256sum は入力なしだと使い方の案内', outText().includes('使い方: sha256sum'), outText());
   tin.value = 'help seq'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
   check('terminal: help seq は使い方だけ出す', outText().includes('seq [-w] [最初 [増分]] 最後'), outText());
   tin.value = 'which cal'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
