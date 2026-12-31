@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<script src="theme.js"></script>
+<meta name="description" content="きなこのサイトの設定。深海・浅瀬・夕凪のテーマ、文字サイズ、アニメーションを減らすかどうかを選べる。">
+<title>設定 - きなこのサイト</title>
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="packs/terminal/new-tab.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpath d='M50 6C58 26 80 48 80 67a30 30 0 1 1-60 0C20 48 42 26 50 6Z' fill='%237fd4ff'/%3E%3C/svg%3E">
+</head>
+<body>
+<main>
+  <header class="tabbar">
+    <div class="brand">きなこのサイト</div>
+    <nav class="tabs" aria-label="ページ">
+      <a class="tab" href="index.html">トップ</a>
+      <a class="tab" href="about.html">自己紹介</a>
+      <a class="tab" href="works.html">ゲーム一覧</a>
+      <a class="tab" href="log.html">ログ</a>
+      <a class="tab" href="notes.html">ノート</a>
+      <a class="tab active" href="settings.html" aria-current="page">設定</a>
+      <a class="tab" href="packs/terminal/terminal.html">ターミナル</a>
+      <button class="new-tab-btn" id="pack-new-tab-btn" type="button" aria-haspopup="dialog">＋ 新規タブ</button>
+    </nav>
+  </header>
+
+  <h1>設定</h1>
+  <div class="sub">選んだその場で変わって、このブラウザに覚えておく。</div>
+
+  <section class="settings-card" aria-labelledby="theme-heading">
+    <h2 id="theme-heading">テーマ</h2>
+    <div class="choice-grid">
+      <button class="choice theme-choice theme-deep" type="button" data-theme-choice="deep" aria-pressed="false">
+        <span class="choice-title">深海</span>
+        <span class="choice-desc">いつもの濃い青。ガラスの中の水がいちばん光る</span>
+        <span class="swatches" aria-hidden="true"><span></span><span></span><span></span></span>
+      </button>
+      <button class="choice theme-choice theme-shallow" type="button" data-theme-choice="shallow" aria-pressed="false">
+        <span class="choice-title">浅瀬</span>
+        <span class="choice-desc">明るい水色のライトテーマ。昼間に読みやすい</span>
+        <span class="swatches" aria-hidden="true"><span></span><span></span><span></span></span>
+      </button>
+      <button class="choice theme-choice theme-sunset" type="button" data-theme-choice="sunset" aria-pressed="false">
+        <span class="choice-title">夕凪</span>
+        <span class="choice-desc">夕方の暖かい光が残る、茶と橙のダークテーマ</span>
+        <span class="swatches" aria-hidden="true"><span></span><span></span><span></span></span>
+      </button>
+    </div>
+  </section>
+
+  <section class="settings-card" aria-labelledby="font-heading">
+    <h2 id="font-heading">文字サイズ</h2>
+    <div class="choice-row" role="group" aria-label="文字サイズ">
+      <button class="choice compact" type="button" data-font-choice="small" aria-pressed="false">小さめ</button>
+      <button class="choice compact" type="button" data-font-choice="normal" aria-pressed="false">標準</button>
+      <button class="choice compact" type="button" data-font-choice="large" aria-pressed="false">大きめ</button>
+    </div>
+  </section>
+
+  <section class="settings-card" aria-labelledby="motion-heading">
+    <h2 id="motion-heading">動き</h2>
+    <label class="toggle-row" for="reduce-motion">
+      <input id="reduce-motion" type="checkbox">
+      <span>
+        <span class="choice-title">アニメーションを減らす</span>
+        <span class="choice-desc">泡や遷移の動きをほぼ止める。OS側で減らす設定のときも効く</span>
+      </span>
+    </label>
+  </section>
+
+  <p class="hint" id="settings-status" aria-live="polite"></p>
+
+  <footer>きなこのサイト <span data-version></span></footer>
+</main>
+<script src="settings.js"></script>
+<script src="packs/terminal/new-tab.js"></script>
+<script src="version.js"></script>
+</body>
+</html>

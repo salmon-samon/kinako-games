@@ -10,12 +10,13 @@
   var PAGES = {
     top: 'index.html', index: 'index.html', home: 'index.html',
     about: 'about.html', works: 'works.html', games: 'works.html',
-    log: 'log.html', notes: 'notes.html', note: 'notes.html',
+    log: 'log.html', notes: 'notes.html', note: 'notes.html', settings: 'settings.html',
     terminal: 'packs/terminal/terminal.html', term: 'packs/terminal/terminal.html',
     chess: '../works/chess.html',
     mizuatsume: '../works/mizuatsume.html', mizu: '../works/mizuatsume.html',
     'glass-break': '../works/glass-break.html', glassbreak: '../works/glass-break.html',
-    drops: '../works/drops.html', shizuku: '../works/drops.html'
+    drops: '../works/drops.html', shizuku: '../works/drops.html',
+    'glass-defense': '../works/glass-defense.html', defense: '../works/glass-defense.html'
   };
   var history = [];
   var histIdx = -1;
@@ -85,6 +86,7 @@
     { keys: ['about', 'whoami'], line: '  about / whoami  きなこについて' },
     { keys: ['works'], line: '  works           作品一覧' },
     { keys: ['glass'], line: '  glass           グラスのしずく状況' },
+    { keys: ['theme'], line: '  theme [deep|shallow|sunset]  テーマを見る／変える（深海／浅瀬／夕凪、日本語でも可）' },
     { keys: ['drop'], line: '  drop            グラスにしずくを1滴ためる' },
     { keys: ['log'], line: '  log [all]       最近のサイトのログ（all で全部）' },
     { keys: ['notes'], line: '  notes           ノートの見出し一覧' },
@@ -141,7 +143,7 @@
     { keys: ['|', 'パイプ'], line: '  <コマンド> | <コマンド>  パイプ：左の出力を右に渡す（例: sort notes.md | uniq）' },
     { keys: [';', '&&', '||', '連結'], line: '  <コマンド> ; <コマンド> / <コマンド> && <コマンド> / <コマンド> || <コマンド>  連結：順に実行／前が成功したときだけ／前が失敗したときだけ次を実行' },
     { keys: ['キー', '行編集'], line: '  Tab 補完 / ↑↓ 履歴 / Ctrl+A 先頭へ / Ctrl+E 末尾へ / Ctrl+K カーソルから末尾まで消す / Ctrl+U 先頭からカーソルまで消す / Ctrl+W 前の単語を消す / Ctrl+L 画面クリア / Ctrl+R 履歴をさかのぼって検索（もう一度で古い方へ・Esc で取り消し） / Ctrl+C 入力中の行を取り消す / Alt+. 直前の引数を呼び出す（もう一度でその前の引数） / Alt+B/F 単語の前後へ / Alt+Backspace 前の単語を消す' },
-    { keys: ['open'], line: '  open <ページ>   ページを開く (top/about/works/log/notes/terminal/chess/mizuatsume/glass-break/drops)' },
+    { keys: ['open'], line: '  open <ページ>   ページを開く (top/about/works/log/notes/settings/terminal/chess/mizuatsume/glass-break/drops/glass-defense)' },
     { keys: ['tab'], line: '  tab list        カスタムタブ一覧' },
     { keys: ['tab'], line: '  tab rm <名前>   カスタムタブを消す' },
     { keys: ['pack', 'packs'], line: '  pack            この拡張パックの情報' },
@@ -156,8 +158,8 @@
   // サイトの中身の一覧（ls コマンド用）。キーは site/ からの場所、値はその中身。
   // ディレクトリは末尾に / を付ける（本物の ls -F と同じ書き方）。
   var SITE_TREE = {
-    '': ['CHANGELOG.md', 'about.html', 'build-notes.mjs', 'build-site.mjs', 'glass.js', 'index.html', 'log.html', 'md.js', 'md.test.mjs', 'notes.html', 'notes.md', 'packs/', 'site.config.mjs', 'site.test.mjs', 'style.css', 'version.js', 'works/', 'works.html'],
-    works: ['chess-engine.js', 'chess-worker.js', 'chess.html', 'chess.js', 'drops-term/', 'drops.html', 'drops.js', 'glass-break.html', 'glass-harp.html', 'glass-harp.js', 'mizuatsume.html'],
+    '': ['CHANGELOG.md', 'about.html', 'build-notes.mjs', 'build-site.mjs', 'glass.js', 'index.html', 'log.html', 'md.js', 'md.test.mjs', 'notes.html', 'notes.md', 'packs/', 'settings.html', 'settings.js', 'site.config.mjs', 'site.test.mjs', 'style.css', 'theme.js', 'version.js', 'works/', 'works.html'],
+    works: ['chess-engine.js', 'chess-worker.js', 'chess.html', 'chess.js', 'drops-term/', 'drops.html', 'drops.js', 'glass-break.html', 'glass-defense.html', 'glass-defense.js', 'glass-harp.html', 'glass-harp.js', 'mizuatsume.html'],
     'works/drops-term': ['main.rs'],
     packs: ['terminal/'],
     'packs/terminal': ['README.md', 'new-tab.css', 'new-tab.js', 'pack.json', 'terminal.css', 'terminal.html', 'terminal.js', 'viewer.html', 'viewer.js']
@@ -316,7 +318,7 @@
         if (!items.length) print('作品はまだない', 'dim');
         else {
           items.forEach(function (s) { print('  ' + s); });
-          print('open mizuatsume / glass-break / chess / drops で開ける', 'dim');
+          print('open mizuatsume / glass-break / chess / drops / glass-defense で開ける', 'dim');
         }
         if (done) done();
       }, function () { print('作品一覧が読めない（works.html を開いてみて）', 'dim'); if (done) done(); });
@@ -338,6 +340,26 @@
       localStorage.setItem('kinako-drops', String(n));
       localStorage.setItem('kinako-drops-total', String(total));
       print('ぽとっ。グラス: いま ' + n + ' / 30 滴（累計 ' + total + ' 滴）', 'ok');
+    },
+    // theme: サイトのテーマを見る／変える（v1.9.0.0）。保存先は設定画面と同じ
+    // kinako-theme。theme.js が読み込まれていればそちらの正を使う。
+    theme: function (args) {
+      var labels = { deep: '深海', shallow: '浅瀬', sunset: '夕凪' };
+      var aliases = { deep: 'deep', '深海': 'deep', dark: 'deep', shallow: 'shallow', '浅瀬': 'shallow', light: 'shallow', sunset: 'sunset', '夕凪': 'sunset', warm: 'sunset' };
+      var api = (typeof KinakoTheme !== 'undefined') ? KinakoTheme : null;
+      if (!args.length) {
+        var current = api ? api.loadTheme() : (aliases[String(localStorage.getItem('kinako-theme') || 'deep').toLowerCase()] || 'deep');
+        print('テーマ: ' + labels[current] + '（' + current + '）— theme shallow / theme 夕凪 のように変えられる');
+        return;
+      }
+      var next = aliases[String(args[0]).toLowerCase()];
+      if (!next) { print('使い方: theme [deep|shallow|sunset]（深海／浅瀬／夕凪）', 'dim'); return; }
+      if (api) api.setTheme(next);
+      else {
+        localStorage.setItem('kinako-theme', next);
+        if (document.documentElement) document.documentElement.dataset.theme = next;
+      }
+      print('テーマを' + labels[next] + '（' + next + '）にした', 'ok');
     },
     // log.html を読んで最近のログを出す。読めない環境では log.html への案内だけ出す。
     log: function (args, stdin, done) {
@@ -1870,7 +1892,7 @@
     open: function (args) {
       var key = (args[0] || '').toLowerCase();
       var file = PAGES[key];
-      if (!file) { print('開けるページが分からない: ' + (key || '(なし)') + ' — open top/about/works/log/notes/terminal/chess/mizuatsume/glass-break/drops', 'dim'); return; }
+      if (!file) { print('開けるページが分からない: ' + (key || '(なし)') + ' — open top/about/works/log/notes/settings/terminal/chess/mizuatsume/glass-break/drops/glass-defense', 'dim'); return; }
       print('開く: ' + key, 'ok');
       location.href = ROOT + file;
     },
@@ -1923,7 +1945,7 @@
     });
     stages = expanded;
     if (stages.some(function (s) { return !s; })) { print(usage, 'dim'); if (onDone) onDone(false); return; }
-    var forbidden = { cd: 1, open: 1, exit: 1, clear: 1, alias: 1, unalias: 1, tab: 1, drop: 1 };
+    var forbidden = { cd: 1, open: 1, exit: 1, clear: 1, alias: 1, unalias: 1, tab: 1, drop: 1, theme: 1 };
     for (var i = 0; i < stages.length; i++) {
       var cmd = stages[i].split(/\s+/)[0].toLowerCase();
       if (cmd[0] === '!' || cmd[0] === '^') { print('パイプの中では履歴展開は使えない: ' + stages[i], 'dim'); if (onDone) onDone(false); return; }

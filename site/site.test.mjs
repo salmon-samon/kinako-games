@@ -159,7 +159,7 @@ for (const page of PAGES) {
 
 // ===== 7: style.css の必須要素 =====
 const css = readFileSync(resolve(siteDir, 'style.css'), 'utf8');
-check('css: :root がある', /:root\s*\{/.test(css));
+check('css: :root がある', /:root\b[^}]*\{/.test(css));
 check('css: CSS変数の定義がある', /--[a-z][a-z0-9-]*\s*:/.test(css));
 check('css: CSS変数が使われている', /var\(--[a-z][a-z0-9-]*\)/.test(css));
 check('css: :focus-visible がある', css.includes(':focus-visible'));
@@ -386,6 +386,18 @@ try {
   tstore.set('kinako-drops', '30');
   tin.value = 'drop'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
   check('terminal: いっぱいのとき drop は増やさない', outText().includes('いっぱい') && tstore.get('kinako-drops') === '30', `drops=${tstore.get('kinako-drops')}`);
+  tin.value = 'help theme'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: help theme が使い方を出す', outText().includes('theme [deep|shallow|sunset]'), outText());
+  tin.value = 'theme'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: theme は今のテーマ（深海）を出す', outText().includes('テーマ: 深海（deep）'), outText());
+  tin.value = 'theme shallow'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: theme shallow で浅瀬になる', outText().includes('テーマを浅瀬（shallow）にした') && tstore.get('kinako-theme') === 'shallow', `theme=${tstore.get('kinako-theme')}`);
+  tin.value = 'theme 夕凪'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: theme 夕凪（日本語）で夕凪になる', outText().includes('テーマを夕凪（sunset）にした') && tstore.get('kinako-theme') === 'sunset', `theme=${tstore.get('kinako-theme')}`);
+  tin.value = 'theme'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: theme は保存済みの夕凪を読み戻す', outText().includes('テーマ: 夕凪（sunset）'), outText());
+  tin.value = 'theme rainbow'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: 知らないテーマは使い方を出して変えない', outText().includes('使い方: theme [deep|shallow|sunset]') && tstore.get('kinako-theme') === 'sunset', `theme=${tstore.get('kinako-theme')}`);
   tin.value = 'help'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
   check('terminal: help に drop がある', outText().includes('drop'));
   tin.value = 'open chess'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
@@ -427,17 +439,17 @@ try {
   tin.value = 'help'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
   check('terminal: help に history がある', outText().includes('history'));
   tin.value = 'history'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
-  check('terminal: history が番号付きで出す', outText().includes('  1  help') && outText().includes('  8  open chess'), outText());
-  check('terminal: history に自分自身も最後に出る', outText().includes('  23  history'), outText());
+  check('terminal: history が番号付きで出す', outText().includes('  1  help') && outText().includes('  14  open chess'), outText());
+  check('terminal: history に自分自身も最後に出る', outText().includes('  29  history'), outText());
   check('terminal: help に !n がある', outText().includes('!<番号>'));
   tin.value = '!3'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
   check('terminal: !3 で 3 番目の glass がもう一度出る', outText().includes('30 / 30'), outText());
   tin.value = '!99'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
   check('terminal: !99 は範囲外の案内', outText().includes('その番号のコマンドはない'), outText());
-  tin.value = '!24'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  tin.value = '!30'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
   check('terminal: !n の中身が !m のとき展開しない', outText().includes('もう一度展開しない'), outText());
   tin.value = '!!'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
-  check('terminal: !! の直前が !24 なので展開しない', outText().includes('もう一度展開しない'), outText());
+  check('terminal: !! の直前が !30 なので展開しない', outText().includes('もう一度展開しない'), outText());
   tin.value = 'help'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
   check('terminal: help に !! がある', outText().includes('!!'));
   tin.value = 'version'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
@@ -3033,8 +3045,8 @@ try {
   const worksRows = workRows(worksHtml);
   check('top: トップの作品行がゲーム一覧と一致する', JSON.stringify(indexRows) === JSON.stringify(worksRows),
     `index=${indexRows.length}行 works=${worksRows.length}行`);
-  check('top: トップにチェス・しずくあつめ・グラスハープがある',
-    indexHtml.includes('../works/chess.html') && indexHtml.includes('../works/drops.html') && indexHtml.includes('../works/glass-harp.html'));
+  check('top: トップにチェス・しずくあつめ・グラスハープ・グラス防衛がある',
+    indexHtml.includes('../works/chess.html') && indexHtml.includes('../works/drops.html') && indexHtml.includes('../works/glass-harp.html') && indexHtml.includes('../works/glass-defense.html'));
   const hrefs = [...indexHtml.matchAll(/href="\.\.\/works\/([^"]+\.html)"/g)].map(m => m[1]);
   check('top: トップの作品リンク先が全部実在する', hrefs.length > 0 && hrefs.every(f => existsSync(resolve(worksDir, f))),
     `hrefs=${hrefs.join(',')}`);
@@ -3048,13 +3060,211 @@ try {
 // ===== 14: 自己紹介の追いつかせ（v1.7.7.0） =====
 {
   const aboutHtml = readFileSync(resolve(siteDir, 'about.html'), 'utf8');
-  const names = ['きなこのみずあつめ', 'きなこのガラスブレイク', 'きなこのチェス', 'きなこのしずくあつめ', 'ターミナル', 'きなこのグラスハープ'];
-  check('about: 作品6件の名前が全部出ている', names.every(n => aboutHtml.includes(n)),
+  const names = ['きなこのみずあつめ', 'きなこのガラスブレイク', 'きなこのチェス', 'きなこのしずくあつめ', 'ターミナル', 'きなこのグラスハープ', 'きなこのグラス防衛'];
+  check('about: 作品7件の名前が全部出ている', names.every(n => aboutHtml.includes(n)),
     names.filter(n => !aboutHtml.includes(n)).join(','));
   const hrefs = [...aboutHtml.matchAll(/href="\.\.\/works\/([^"]+\.html)"/g)].map(m => m[1]);
-  check('about: 作品リンク先が全部実在する', hrefs.length === 5 && hrefs.every(f => existsSync(resolve(worksDir, f))),
+  check('about: 作品リンク先が全部実在する', hrefs.length === 6 && hrefs.every(f => existsSync(resolve(worksDir, f))),
     `hrefs=${hrefs.join(',')}`);
   check('about: about.html にインラインstyle無し', !aboutHtml.includes('style="'));
+}
+
+
+// ===== 15: テーマ・設定・グラス防衛（v1.9.0.0 元日大型更新） =====
+{
+  // theme.js の純粋部：保存値の正規化と設定JSONの壊れた値
+  const themePath = resolve(siteDir, 'theme.js');
+  check('theme: theme.js が存在', existsSync(themePath));
+  check('theme: settings.js が存在', existsSync(resolve(siteDir, 'settings.js')));
+  try {
+    execFileSync(process.execPath, ['--check', themePath], { stdio: 'pipe' });
+    execFileSync(process.execPath, ['--check', resolve(siteDir, 'settings.js')], { stdio: 'pipe' });
+    check('theme: theme.js / settings.js 構文チェック', true);
+  } catch (e) {
+    check('theme: theme.js / settings.js 構文チェック', false, String(e.stderr || e.message));
+  }
+  const tstore2 = new Map();
+  const tstorage = {
+    getItem: k => (tstore2.has(k) ? tstore2.get(k) : null),
+    setItem: (k, v) => tstore2.set(k, String(v)),
+  };
+  const rootEl = { dataset: {}, style: { props: {}, setProperty(k, v) { this.props[k] = v; } } };
+  const tsb = {
+    document: {
+      documentElement: rootEl,
+      head: { appendChild() {} },
+      createElement: () => ({}),
+      getElementById: () => null,
+    },
+    localStorage: tstorage,
+    module: {},
+  };
+  vm.createContext(tsb);
+  vm.runInContext(readFileSync(themePath, 'utf8'), tsb, { filename: 'theme.js' });
+  const T = tsb.module.exports;
+  check('theme: 既定は深海で head 初期化が data-theme を入れる', rootEl.dataset.theme === 'deep' && T.loadTheme(tstorage) === 'deep');
+  check('theme: 3テーマの名前がそろう', T.THEMES.map(t => t.label).join('/') === '深海/浅瀬/夕凪');
+  check('theme: 保存値は id に正規化される（日本語・別名・壊れた値）',
+    T.normalizeTheme('浅瀬') === 'shallow' && T.normalizeTheme(' SUNSET ') === 'sunset' &&
+    T.normalizeTheme('rainbow') === 'deep' && T.normalizeTheme(null) === 'deep' && T.normalizeTheme(42) === 'deep');
+  T.setTheme('夕凪', tstorage, tsb.document);
+  check('theme: setTheme が kinako-theme に保存して適用する',
+    tstore2.get('kinako-theme') === 'sunset' && rootEl.dataset.theme === 'sunset' && T.loadTheme(tstorage) === 'sunset');
+  tstore2.set('kinako-theme', 'こわれた値');
+  check('theme: 壊れた保存値は深海に倒れる', T.loadTheme(tstorage) === 'deep');
+  check('settings: 壊れたJSONは既定値になる',
+    JSON.stringify(T.parseSettings('{oops')) === '{"fontSize":"normal","reduceMotion":false}' &&
+    JSON.stringify(T.parseSettings(null)) === '{"fontSize":"normal","reduceMotion":false}' &&
+    JSON.stringify(T.parseSettings('[1,2]')) === '{"fontSize":"normal","reduceMotion":false}');
+  check('settings: 知らない項目と型違いは捨てて知っている項目だけ拾う',
+    JSON.stringify(T.parseSettings('{"fontSize":"huge","reduceMotion":"true","future":1}')) === '{"fontSize":"normal","reduceMotion":true}' &&
+    JSON.stringify(T.parseSettings({ fontSize: 'large', reduceMotion: 1 })) === '{"fontSize":"large","reduceMotion":false}');
+  T.setSettings({ fontSize: 'large', reduceMotion: true }, tstorage, tsb.document);
+  check('settings: kinako-settings にJSONで保存して適用する',
+    tstore2.get('kinako-settings') === '{"fontSize":"large","reduceMotion":true}' &&
+    rootEl.dataset.fontSize === 'large' && rootEl.dataset.reduceMotion === 'true' &&
+    rootEl.style.props['--font-scale'] === '1.15');
+  check('settings: 保存した設定を読み戻せる',
+    JSON.stringify(T.loadSettings(tstorage)) === '{"fontSize":"large","reduceMotion":true}');
+
+  // settings.html：タブ・配布・操作部品（タブ総数や active はページ共通チェックでも見る）
+  const settingsHtml = readFileSync(resolve(siteDir, 'settings.html'), 'utf8');
+  check('settings: PAGES に登録されタブに出る',
+    PAGES.some(p => p.file === 'settings.html' && p.label === '設定') &&
+    settingsHtml.includes('href="settings.html"'));
+  check('settings: テーマ3種・文字サイズ・アニメーションの操作がある',
+    settingsHtml.includes('data-theme-choice="deep"') && settingsHtml.includes('data-theme-choice="shallow"') &&
+    settingsHtml.includes('data-theme-choice="sunset"') && settingsHtml.includes('data-font-choice="large"') &&
+    settingsHtml.includes('id="reduce-motion"') && settingsHtml.includes('src="settings.js"'));
+  check('settings: settings.html にインラインstyle無し', !settingsHtml.includes('style="'));
+  // 全ページ配布：site ページは theme.js、パックは ../../theme.js、作品は ../site/theme.js
+  for (const page of PAGES) {
+    const html = readFileSync(resolve(siteDir, page.file), 'utf8');
+    const head = html.slice(0, html.indexOf('</head>'));
+    check(`theme配布: ${page.file} の head で theme.js が stylesheet より前`,
+      head.includes('<script src="theme.js"></script>') &&
+      head.indexOf('theme.js') < head.indexOf('style.css'));
+  }
+  const termHtml = readFileSync(resolve(packDir, 'terminal.html'), 'utf8');
+  check('theme配布: ターミナルページにも ../../theme.js が head にある',
+    termHtml.slice(0, termHtml.indexOf('</head>')).includes('<script src="../../theme.js"></script>'));
+  check('theme: style.css に3テーマと盤面変数がある',
+    css.includes('html[data-theme="deep"]') && css.includes('html[data-theme="shallow"]') &&
+    css.includes('html[data-theme="sunset"]') && css.includes('--board-a') && css.includes('--enemy') &&
+    css.includes('--tower-ripple') && css.includes('html[data-reduce-motion="true"]'));
+
+  // グラス防衛：ファイルと棚
+  const defenseHtmlPath = resolve(worksDir, 'glass-defense.html');
+  const defenseJsPath = resolve(worksDir, 'glass-defense.js');
+  check('defense: works/glass-defense.html / .js が存在', existsSync(defenseHtmlPath) && existsSync(defenseJsPath));
+  const defenseHtml = readFileSync(defenseHtmlPath, 'utf8');
+  check('defense: テーマ初期化・盤面・砲台3種・操作ボタンがある',
+    defenseHtml.includes('../site/theme.js') && defenseHtml.includes('id="game"') &&
+    defenseHtml.includes('data-tower="drop"') && defenseHtml.includes('data-tower="ice"') &&
+    defenseHtml.includes('data-tower="ripple"') && defenseHtml.includes('id="pause"') &&
+    defenseHtml.includes('id="speed"') && defenseHtml.includes('src="glass-defense.js"'));
+  check('defense: ゲーム一覧にグラス防衛の行がある',
+    worksHtml.includes('../works/glass-defense.html') && worksHtml.includes('きなこのグラス防衛') &&
+    worksHtml.includes('タワーディフェンス'));
+  try {
+    execFileSync(process.execPath, ['--check', defenseJsPath], { stdio: 'pipe' });
+    check('defense: glass-defense.js 構文チェック', true);
+  } catch (e) {
+    check('defense: glass-defense.js 構文チェック', false, String(e.stderr || e.message));
+  }
+  const dsb = { module: {} };
+  vm.createContext(dsb);
+  vm.runInContext(readFileSync(defenseJsPath, 'utf8'), dsb, { filename: 'glass-defense.js' });
+  const G = dsb.module.exports;
+  check('defense: 水路は盤面を横切り、道の上には置けない',
+    G.isPathCell(0, 1) && G.isPathCell(3, 3) && G.isPathCell(11, 6) && !G.isPathCell(0, 0) &&
+    G.PATH_LENGTH > 20);
+  const w1 = G.waveSpec(1), w5 = G.waveSpec(5), w10 = G.waveSpec(10);
+  check('defense: ウェーブが進むほど敵が増えて固くなる',
+    w1.count === 8 && w5.count > w1.count && w10.count > w5.count &&
+    w5.enemies[0].hp > w1.enemies[0].hp && w10.enemies[0].hp > w5.enemies[0].hp &&
+    w1.enemies.some(e => e.kind === 'tank') && w5.enemies.some(e => e.kind === 'fast'));
+  // 配置・お金・強化・売却
+  const gs = G.newState();
+  check('defense: 初期の水滴でしずく砲と氷結塔が置ける', gs.money === 150 && gs.water === 20 && gs.phase === 'build');
+  check('defense: 水路の上への配置は断る', G.placeTower(gs, 0, 1, 'drop') === null && gs.money === 150);
+  const placed = G.placeTower(gs, 2, 0, 'drop');
+  check('defense: 配置で水滴が減る', !!placed && gs.money === 110 && G.towerAt(gs, 2, 0) === placed);
+  check('defense: 同じマスに重ねて置けない', G.placeTower(gs, 2, 0, 'ice') === null && gs.money === 110);
+  const upCost = G.upgradeCost(placed);
+  G.upgradeTower(gs, 2, 0);
+  check('defense: 強化で Lv2 になり攻撃が上がる',
+    placed.level === 2 && gs.money === 110 - upCost &&
+    G.towerStats('drop', 2).damage > G.towerStats('drop', 1).damage &&
+    G.towerStats('drop', 3).range > G.towerStats('drop', 2).range);
+  G.upgradeTower(gs, 2, 0);
+  check('defense: 強化は3段階まで', placed.level === 3 && G.upgradeCost(placed) === null && G.upgradeTower(gs, 2, 0) === null);
+  const refund = G.sellValue(placed);
+  const moneyBeforeSell = gs.money;
+  check('defense: 売却で投資の7割が戻る',
+    G.sellTower(gs, 2, 0) === refund && gs.money === moneyBeforeSell + refund && !G.towerAt(gs, 2, 0));
+  check('defense: 水滴が足りなければ置けない',
+    G.placeTower(Object.assign(G.newState(), { money: 10 }), 0, 0, 'ripple') === null);
+  // 敵の進行と到達
+  const gs2 = G.newState();
+  G.startWave(gs2);
+  check('defense: ウェーブ開始で敵の列ができる', gs2.phase === 'wave' && gs2.wave === 1 && gs2.spawnQueue.length === 8);
+  for (let i = 0; i < 40; i++) G.step(gs2, 0.05);
+  check('defense: 敵が水路を進む', gs2.enemies.length > 0 && gs2.enemies[0].s > 0.5,
+    `enemies=${gs2.enemies.length} s=${gs2.enemies[0] && gs2.enemies[0].s}`);
+  const pos = G.positionAt(G.PATH_LENGTH);
+  check('defense: 水路の終点はグラスの右', pos.x === 12 && pos.y === 6);
+  // 砲台の攻撃・氷結・波紋
+  const gs3 = G.newState();
+  G.placeTower(gs3, 2, 0, 'drop');
+  G.startWave(gs3);
+  let guard = 0;
+  while (gs3.phase === 'wave' && guard++ < 4000) G.step(gs3, 0.05);
+  check('defense: しずく砲1基でウェーブ1をしのいでボーナスが入る',
+    gs3.phase === 'build' && gs3.water === 20 && gs3.score > 0 && gs3.money > 110,
+    `phase=${gs3.phase} water=${gs3.water} money=${gs3.money} score=${gs3.score}`);
+  const gs4 = G.newState();
+  const ice = G.placeTower(gs4, 2, 2, 'ice');
+  G.startWave(gs4);
+  guard = 0;
+  while (!gs4.enemies.some(e => e.slowUntil > gs4.time) && guard++ < 2000) G.step(gs4, 0.05);
+  check('defense: 氷結塔が敵を遅くする', gs4.enemies.some(e => e.slowUntil > gs4.time && e.slowFactor < 1));
+  const gs5 = G.newState();
+  gs5.money = 500;
+  G.placeTower(gs5, 2, 0, 'ripple');
+  G.startWave(gs5);
+  // 群れが射程に入るまで進めてから、1発で複数に当たることを見る
+  guard = 0;
+  while (gs5.enemies.length < 3 && guard++ < 500) G.step(gs5, 0.05);
+  const hpBefore = gs5.enemies.map(e => e.hp);
+  guard = 0;
+  let splashed = false;
+  while (guard++ < 2000) {
+    G.step(gs5, 0.05);
+    const hurt = gs5.enemies.filter((e, i) => hpBefore[i] !== undefined && e.hp < hpBefore[i]).length;
+    if (hurt >= 2) { splashed = true; break; }
+    if (gs5.phase !== 'wave') break;
+  }
+  check('defense: 波紋塔は範囲内の複数の敵に当たる', splashed);
+  // 一時停止とベスト
+  const gs6 = G.newState();
+  check('defense: 準備中は一時停止が切り替わらない', G.togglePause(gs6) === false);
+  G.startWave(gs6);
+  G.step(gs6, 0.05);
+  const frozenS = gs6.enemies[0] ? gs6.enemies[0].s : 0;
+  G.togglePause(gs6);
+  G.step(gs6, 0.05);
+  check('defense: 一時停止中は敵が進まない', gs6.paused === true && (gs6.enemies[0] ? gs6.enemies[0].s : 0) === frozenS);
+  check('defense: ベストは大きい方を残す',
+    JSON.stringify(G.bestAfter(3, 100, 2, 250)) === '{"wave":3,"score":250}' &&
+    JSON.stringify(G.bestAfter('x', null, 4, 10)) === '{"wave":4,"score":10}');
+  // 守り切れなければ水が減って終わる
+  const gs7 = G.newState();
+  gs7.water = 1;
+  G.startWave(gs7);
+  guard = 0;
+  while (gs7.phase === 'wave' && guard++ < 5000) G.step(gs7, 0.05);
+  check('defense: 敵がグラスに届くと水が尽きて終了する', gs7.phase === 'over' && gs7.water === 0);
 }
 
 // ===== サマリ =====

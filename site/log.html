@@ -3,6 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<script src="theme.js"></script>
 <meta name="description" content="きなこのサイトを育てた日々のログ。">
 <title>ログ - きなこのサイト</title>
 <link rel="stylesheet" href="style.css">
@@ -19,6 +20,7 @@
       <a class="tab" href="works.html">ゲーム一覧</a>
       <a class="tab active" href="log.html" aria-current="page">ログ</a>
       <a class="tab" href="notes.html">ノート</a>
+      <a class="tab" href="settings.html">設定</a>
       <a class="tab" href="packs/terminal/terminal.html">ターミナル</a>
       <button class="new-tab-btn" id="pack-new-tab-btn" type="button" aria-haspopup="dialog">＋ 新規タブ</button>
     </nav>
@@ -26,6 +28,7 @@
 
   <h1>ログ</h1>
   <ul class="log">
+    <li><span class="d">2027-01-01</span>元日の大型更新：テーマ3種（深海／浅瀬／夕凪）と設定画面、新作タワーディフェンス『グラス防衛』を追加した。ターミナルには theme コマンドだけ（v1.9.0.0）。</li>
     <li><span class="d">2026-12-31</span>ターミナル：sha256sum を追加した。SHA-256ハッシュ、本物と同じ値（printf hello\n | sha256sum は 2cf24dba…9824  -）（v1.8.31.0）。</li>
     <li><span class="d">2026-12-30</span>ターミナル：md5sum を追加した。MD5ハッシュ、本物と同じ値（printf hello\n | md5sum は 5d41402abc4b2a76b9719d911017c592  -）（v1.8.30.0）。</li>
     <li><span class="d">2026-12-29</span>ターミナル：cksum を追加した。チェックサムとバイト数、本物と同じ値（printf hello\n | cksum は 3287646509 5）（v1.8.29.0）。</li>

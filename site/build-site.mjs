@@ -1,6 +1,8 @@
 // サイトの共通部分を site.config.mjs から全ページに配る（v1.0.0で導入）。
 // 配るもの: タブバー（今いるページに active + aria-current）、フッター、
-//           <title>、meta description、favicon、版数表示用の version.js。
+//           <title>、meta description、favicon、テーマ初期化（theme.js）、
+//           版数表示用の version.js。theme.js は描画前に保存済みテーマを
+//           html[data-theme] へ入れるため、head の早い位置に置く。
 // 版数そのものは version.js が「正」で、ここは焼き込まない（v1.6.1.0で変更）。
 // フッターには <span data-version> だけ置き、version.js が実行時に版数を埋める。
 // 使い方: node build-site.mjs
@@ -74,6 +76,10 @@ for (const page of PAGES) {
     html = html.replace(/(<link rel="stylesheet" href="style\.css">\n)/, `$1<link rel="icon" href="${FAVICON}">\n`);
   }
 
+  // テーマ初期化: 既存の配布分を剥がして、viewport の直後（stylesheet より前）へ置く
+  html = html.replace(/<script src="theme\.js"><\/script>\n/g, '');
+  html = html.replace(/(<meta name="viewport"[^>]*>\n)/, `$1<script src="theme.js"></script>\n`);
+
   // 拡張パックの CSS/JS: まず既存の配布分を剥がしてから、有効なときだけ配り直す
   html = html.replace(/<link rel="stylesheet" href="packs\/terminal\/new-tab\.css">\n/g, '');
   html = html.replace(/<script src="packs\/terminal\/new-tab\.js"><\/script>\n/g, '');
@@ -112,6 +118,9 @@ for (const page of ACTIVE_PACK_PAGES) {
   if (/<footer>[\s\S]*?<\/footer>/.test(html)) {
     html = html.replace(/<footer>[\s\S]*?<\/footer>/, `<footer>${SITE_NAME} <span data-version></span></footer>`);
   }
+  // テーマ初期化（パック内ページからは ../../ 起点、stylesheet より前）
+  html = html.replace(/<script src="\.\.\/\.\.\/theme\.js"><\/script>\n/g, '');
+  html = html.replace(/(<meta name="viewport"[^>]*>\n)/, `$1<script src="../../theme.js"></script>\n`);
   // 版数表示用の version.js（パック内ページからは ../../ 起点）
   html = html.replace(/<script src="\.\.\/\.\.\/version\.js"><\/script>\n/g, '');
   html = html.replace(/<\/body>/, `<script src="../../version.js"></script>\n</body>`);

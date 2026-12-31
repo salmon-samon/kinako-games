@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<script src="../site/theme.js"></script>
+<title>きなこのグラス防衛</title>
+<style>
+  html, body { margin: 0; padding: 0; background: var(--bg, #0e2233); }
+  body { display: flex; flex-direction: column; align-items: center; font-family: sans-serif; color: var(--ink, #dff3ff); padding: 14px 10px 36px; box-sizing: border-box; }
+  h1 { font-size: 22px; margin: 4px 0 4px; font-weight: normal; letter-spacing: 3px; text-align: center; }
+  .sub { color: var(--muted, #8fc7e8); font-size: 13px; text-align: center; margin-bottom: 10px; line-height: 1.7; }
+  #hud { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 16px; font-size: 15px; margin-bottom: 10px; text-align: center; }
+  #hud b { color: var(--accent, #7fd4ff); }
+  canvas { width: min(96vw, 720px); height: auto; aspect-ratio: 3 / 2; border: 1px solid var(--line, #2b5878); border-radius: 14px; touch-action: manipulation; cursor: pointer; background: var(--board-a, #123a55); }
+  .shop, .controls { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 12px; max-width: 760px; }
+  button { font: inherit; border: 1px solid var(--line, #2b5878); background: var(--glass-bg, rgba(170,225,255,.08)); color: var(--ink, #dff3ff); border-radius: 12px; padding: 9px 14px; cursor: pointer; }
+  button:hover:not(:disabled) { border-color: var(--accent, #7fd4ff); }
+  button:disabled { opacity: .45; cursor: default; }
+  button.selected { border-color: var(--accent, #7fd4ff); box-shadow: 0 0 0 2px var(--accent, #7fd4ff) inset; }
+  .shop button { text-align: left; line-height: 1.45; min-width: 150px; }
+  .shop .name { font-weight: bold; display: block; }
+  .shop .desc { color: var(--muted, #8fc7e8); font-size: 12px; display: block; }
+  .primary { background: var(--accent, #7fd4ff); color: var(--on-accent, #0e2233); border-color: transparent; font-weight: bold; }
+  #panel { margin-top: 12px; width: min(96vw, 720px); box-sizing: border-box; border: 1px solid var(--line, #2b5878); border-radius: 14px; padding: 12px 16px; background: var(--glass-bg, rgba(170,225,255,.08)); }
+  #panel.hidden { display: none; }
+  #panel-title { font-weight: bold; margin-bottom: 4px; }
+  #panel-desc { color: var(--muted, #8fc7e8); font-size: 13px; line-height: 1.7; }
+  #panel .controls { justify-content: flex-start; margin-top: 8px; }
+  #msg { margin-top: 12px; font-size: 14px; min-height: 22px; text-align: center; line-height: 1.7; max-width: 720px; }
+  .help { color: var(--muted, #8fc7e8); font-size: 12px; line-height: 1.8; text-align: center; max-width: 720px; margin-top: 8px; }
+  .back { color: var(--accent, #7fd4ff); font-size: 13px; margin-top: 14px; }
+  @media (max-width: 560px) {
+    .shop button { min-width: 104px; flex: 1 1 104px; padding: 8px 10px; }
+    #hud { font-size: 13px; gap: 4px 10px; }
+  }
+</style>
+</head>
+<body>
+<h1>きなこのグラス防衛</h1>
+<div class="sub">墨汁の群れが水路を進んでグラスを目指す。道の脇に砲台を置いて、水滴を配分しながら波をしのごう。</div>
+<div id="hud">
+  <span>💧 水滴 <b id="money">150</b></span>
+  <span>🥛 グラスの水 <b id="water">20</b></span>
+  <span>🌊 ウェーブ <b id="wave">0</b></span>
+  <span>⭐ スコア <b id="score">0</b></span>
+  <span>🏆 ベスト <b id="best">ウェーブ 0 / 0点</b></span>
+</div>
+<canvas id="game" width="720" height="480" aria-label="グラス防衛の盤面。マスを押すと砲台を置いたり選んだりできる"></canvas>
+
+<div class="shop" aria-label="砲台を選ぶ">
+  <button type="button" data-tower="drop" aria-pressed="true">
+    <span class="name">💧 しずく砲（40滴）</span>
+    <span class="desc">単体を速く撃つ。まずこれ</span>
+  </button>
+  <button type="button" data-tower="ice" aria-pressed="false">
+    <span class="name">❄ 氷結塔（50滴）</span>
+    <span class="desc">敵を遅くする。曲がり角が強い</span>
+  </button>
+  <button type="button" data-tower="ripple" aria-pressed="false">
+    <span class="name">◎ 波紋塔（80滴）</span>
+    <span class="desc">範囲攻撃。群れに強い</span>
+  </button>
+</div>
+
+<div id="panel" class="hidden">
+  <div id="panel-title"></div>
+  <div id="panel-desc"></div>
+  <div class="controls">
+    <button id="upgrade" type="button">強化</button>
+    <button id="sell" type="button">売却</button>
+  </div>
+</div>
+
+<div class="controls">
+  <button id="start" class="primary" type="button">ウェーブ 1 開始</button>
+  <button id="pause" type="button" disabled>一時停止</button>
+  <button id="speed" type="button">早送り ×1</button>
+  <button id="restart" type="button">はじめから</button>
+</div>
+<div id="msg" aria-live="polite"></div>
+<div class="help">
+  砲台を選んで道の脇のマスを押すと配置。置いた砲台を押すと強化（3段階）・売却ができる。<br>
+  キー：1/2/3 砲台選択、Space ウェーブ開始、P/Esc 一時停止、F 早送り。タブを離れると自動で止まる。
+</div>
+<a class="back" href="../site/works.html">ゲーム一覧に戻る →</a>
+<script src="glass-defense.js"></script>
+</body>
+</html>

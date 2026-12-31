@@ -9,7 +9,7 @@
 .term-prompt { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 13px; color: var(--accent); white-space: nowrap; }
 .term-in { flex: 1; background: transparent; border: none; color: var(--ink); font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 14px; padding: 6px 2px; min-width: 0; }
 .term-in:focus { outline: none; }
-.term-run { background: var(--accent); color: var(--bg); border: none; border-radius: 999px; padding: 7px 14px; font-size: 13px; cursor: pointer; font-family: inherit; }
+.term-run { background: var(--accent); color: var(--on-accent); border: none; border-radius: 999px; padding: 7px 14px; font-size: 13px; cursor: pointer; font-family: inherit; }
 .pack-head { display: flex; gap: 12px; align-items: center; margin-bottom: 16px; }
 .memo-area { width: 100%; min-height: 240px; background: var(--bg-deep); color: var(--ink); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; font-size: 14px; line-height: 1.8; font-family: inherit; box-sizing: border-box; }
 .danger { background: var(--glass-bg); color: var(--ink-soft); border: 1px solid var(--line); border-radius: 999px; padding: 7px 14px; font-size: 13px; cursor: pointer; font-family: inherit; margin-top: 10px; }
