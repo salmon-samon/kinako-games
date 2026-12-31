@@ -934,6 +934,28 @@ try {
   check('terminal: od の知らないオプションは使い方の案内', outText().includes('使い方: od'), outText());
   tin.value = 'od'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
   check('terminal: od は入力なしだと使い方の案内', outText().includes('使い方: od'), outText());
+  // リダイレクト > と仮想ファイル
+  tin.value = 'help >'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: help > にリダイレクトの説明がある', outText().includes('リダイレクト：出力を仮想ファイルに書く'), outText());
+  before = tout.children.length;
+  tin.value = 'echo hello > memo.txt'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: > で書くと画面には出ない', newOut(before).split('\n').length === 1, JSON.stringify(newOut(before)));
+  before = tout.children.length;
+  tin.value = 'cat memo.txt'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: cat で仮想ファイルが読める', newOut(before).split('\n').slice(1).join('\n') === 'hello\n', JSON.stringify(newOut(before)));
+  tin.value = 'echo bye > memo.txt'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  before = tout.children.length;
+  tin.value = 'cat memo.txt'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: > は上書きする', newOut(before).split('\n').slice(1).join('\n') === 'bye\n', JSON.stringify(newOut(before)));
+  tin.value = 'seq 3 | tac > nums.txt'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  before = tout.children.length;
+  tin.value = 'cat nums.txt'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: パイプの出力も > で書ける', newOut(before).split('\n').slice(1).join('\n') === '3\n2\n1\n', JSON.stringify(newOut(before)));
+  check('terminal: 仮想ファイルは localStorage に保存される', (tstore.get('kinako-vfiles') || '').includes('nums.txt'), tstore.get('kinako-vfiles'));
+  tin.value = 'echo x >> memo.txt'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: >> はまだ使えない案内', outText().includes('>>（追記）はまだ使えない'), outText());
+  tin.value = 'echo x > ../evil.txt'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: 使えないファイル名は案内', outText().includes('そのファイル名は使えない'), outText());
   // cksum: チェックサムとバイト数（値は本物の cksum と同じ）
   tin.value = 'help'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
   check('terminal: help に cksum がある', outText().includes('cksum [<ファイル>]'), outText());

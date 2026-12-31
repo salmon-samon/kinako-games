@@ -141,6 +141,7 @@
     { keys: ['cmp'], line: '  cmp [-l] <ファイル> <ファイル>  2つのファイルをバイト単位で比べる（cmp notes.md version.js）' },
     { keys: ['tr'], line: '  tr [-ds] <文字> [<文字>] <ファイル>  文字を置き換える／消す／重なりを1つにする（tr a-z A-Z notes.md）' },
     { keys: ['|', 'パイプ'], line: '  <コマンド> | <コマンド>  パイプ：左の出力を右に渡す（例: sort notes.md | uniq）' },
+    { keys: ['>', 'リダイレクト'], line: '  <コマンド> > <ファイル>  リダイレクト：出力を仮想ファイルに書く（echo hello > memo.txt、cat memo.txt で読める。開き直しても残る）' },
     { keys: [';', '&&', '||', '連結'], line: '  <コマンド> ; <コマンド> / <コマンド> && <コマンド> / <コマンド> || <コマンド>  連結：順に実行／前が成功したときだけ／前が失敗したときだけ次を実行' },
     { keys: ['キー', '行編集'], line: '  Tab 補完 / ↑↓ 履歴 / Ctrl+A 先頭へ / Ctrl+E 末尾へ / Ctrl+K カーソルから末尾まで消す / Ctrl+U 先頭からカーソルまで消す / Ctrl+W 前の単語を消す / Ctrl+L 画面クリア / Ctrl+R 履歴をさかのぼって検索（もう一度で古い方へ・Esc で取り消し） / Ctrl+C 入力中の行を取り消す / Alt+. 直前の引数を呼び出す（もう一度でその前の引数） / Alt+B/F 単語の前後へ / Alt+Backspace 前の単語を消す' },
     { keys: ['open'], line: '  open <ページ>   ページを開く (top/about/works/log/notes/settings/terminal/chess/mizuatsume/glass-break/drops/glass-defense)' },
@@ -184,12 +185,23 @@
     }
     return base.join('/');
   }
+  // 仮想ファイル（v1.9.1.0）：リダイレクト > で書いたファイルを
+  // localStorage kinako-vfiles（JSON {名前: 中身}）に保存する。
+  // cat などのファイル系コマンドは、実ファイルより先にこちらを読む。
+  function loadVFiles() {
+    try {
+      var v = JSON.parse(localStorage.getItem('kinako-vfiles') || '{}');
+      return v && typeof v === 'object' && !Array.isArray(v) ? v : {};
+    } catch (e) { return {}; }
+  }
   // ファイルを読むコマンドの入力をそろえる（パイプ用）。
   // file が null ならパイプで渡された文字列（stdin）をそのまま使う。
   // ファイルを読むときは fetch で取り、終わったら done を呼んで true を返す
   // （パイプの次の段は done で進む）。同期で終わるときは false を返す。
   function readInput(file, stdin, cb, done) {
     if (file === null || file === undefined) { cb(stdin || ''); return false; }
+    var vfiles = loadVFiles();
+    if (Object.prototype.hasOwnProperty.call(vfiles, file)) { cb(vfiles[file]); return false; }
     var path = resolvePath(file);
     if (!isSiteFile(path)) { print('そのファイルはない: ' + file + ' — ls で場所を確かめて', 'dim'); return false; }
     if (typeof fetch !== 'function') { print('この環境ではファイルが読めない（' + path + ' を開いてみて）', 'dim'); return false; }
@@ -1953,6 +1965,7 @@
       if (cmd !== 'echo' && !COMMANDS[cmd]) { print('コマンドが見つからない: ' + cmd + ' — help と打ってみて', 'dim'); if (onDone) onDone(false); return; }
     }
     busyCount++;
+    var outerCapture = capture; // リダイレクトの捕捉があれば最後の段で戻す
     var stdin = null;
     var idx = 0;
     function next() {
@@ -1963,7 +1976,7 @@
       // パイプライン全体の成否は最後の段で決まる（本物のシェルと同じ）。
       cmdFailed = false;
       if (idx >= stages.length) {
-        capture = null;
+        capture = outerCapture;
         var pendingLast = dispatch(cmd, args, stdin, function () {
           busyCount--;
           if (onDone) onDone(!cmdFailed);
@@ -2024,6 +2037,45 @@
   }
   // 連結の1区画（パイプを含むこともある）を実行し、成否を onDone に渡す。
   function execSegment(text, aliasDepth, onDone) {
+    // リダイレクト（v1.9.1.0）：<コマンド> > <ファイル> で通常出力を
+    // 仮想ファイルに書く（上書き）。案内（dim）は画面に出て書かれない。
+    // >>（追記）はまだで、案内を出す。ファイル名は英数と ._- だけ。
+    if (text.indexOf('>>') !== -1) {
+      print('>>（追記）はまだ使えない。> で上書きしてね', 'dim');
+      onDone(false);
+      return;
+    }
+    var redir = text.match(/^(.+?)\s*>\s*(\S+)$/);
+    if (redir && redir[1].indexOf('>') === -1) {
+      var fname = redir[2];
+      if (!/^[A-Za-z0-9._-]+$/.test(fname) || fname === '.' || fname === '..') {
+        print('そのファイル名は使えない: ' + fname + '（英数と ._- だけ）', 'dim');
+        onDone(false);
+        return;
+      }
+      var prevCapture = capture;
+      capture = [];
+      execSegment(redir[1].trim(), aliasDepth, function (ok) {
+        var content = capture.length ? capture.join('\n') + '\n' : '';
+        capture = prevCapture;
+        if (content.length > 100000) {
+          print('大きすぎて書けない: ' + fname, 'dim');
+          onDone(false);
+          return;
+        }
+        var vfiles = loadVFiles();
+        vfiles[fname] = content;
+        try {
+          localStorage.setItem('kinako-vfiles', JSON.stringify(vfiles));
+        } catch (e) {
+          print('保存できなかった: ' + fname, 'dim');
+          onDone(false);
+          return;
+        }
+        onDone(ok);
+      });
+      return;
+    }
     var parts = text.split(/\s+/);
     var cmd = parts[0].toLowerCase();
     var args = parts.slice(1);
@@ -2095,6 +2147,8 @@
       execLineInternal(line, 0, null);
       return;
     }
+    // リダイレクト。execSegment 側で > を解釈する。
+    if (cmd !== 'alias' && line.indexOf('>') !== -1) { execLineInternal(line, 0, null); return; }
     // パイプ。
     if (cmd !== 'alias' && line.indexOf('|') !== -1) { runPipeline(line, null); return; }
     if (cmd === 'echo') { print(args.join(' ')); return; }
