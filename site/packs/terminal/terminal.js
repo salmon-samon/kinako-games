@@ -141,7 +141,7 @@
     { keys: ['cmp'], line: '  cmp [-l] <ファイル> <ファイル>  2つのファイルをバイト単位で比べる（cmp notes.md version.js）' },
     { keys: ['tr'], line: '  tr [-ds] <文字> [<文字>] <ファイル>  文字を置き換える／消す／重なりを1つにする（tr a-z A-Z notes.md）' },
     { keys: ['|', 'パイプ'], line: '  <コマンド> | <コマンド>  パイプ：左の出力を右に渡す（例: sort notes.md | uniq）' },
-    { keys: ['>', 'リダイレクト'], line: '  <コマンド> > <ファイル>  リダイレクト：出力を仮想ファイルに書く（echo hello > memo.txt、cat memo.txt で読める。開き直しても残る）' },
+    { keys: ['>', '>>', 'リダイレクト'], line: '  <コマンド> > <ファイル>  リダイレクト：出力を仮想ファイルに書く（>> は末尾に追記。echo hello > memo.txt、cat memo.txt で読める。開き直しても残る）' },
     { keys: [';', '&&', '||', '連結'], line: '  <コマンド> ; <コマンド> / <コマンド> && <コマンド> / <コマンド> || <コマンド>  連結：順に実行／前が成功したときだけ／前が失敗したときだけ次を実行' },
     { keys: ['キー', '行編集'], line: '  Tab 補完 / ↑↓ 履歴 / Ctrl+A 先頭へ / Ctrl+E 末尾へ / Ctrl+K カーソルから末尾まで消す / Ctrl+U 先頭からカーソルまで消す / Ctrl+W 前の単語を消す / Ctrl+L 画面クリア / Ctrl+R 履歴をさかのぼって検索（もう一度で古い方へ・Esc で取り消し） / Ctrl+C 入力中の行を取り消す / Alt+. 直前の引数を呼び出す（もう一度でその前の引数） / Alt+B/F 単語の前後へ / Alt+Backspace 前の単語を消す' },
     { keys: ['open'], line: '  open <ページ>   ページを開く (top/about/works/log/notes/settings/terminal/chess/mizuatsume/glass-break/drops/glass-defense)' },
@@ -2037,17 +2037,19 @@
   }
   // 連結の1区画（パイプを含むこともある）を実行し、成否を onDone に渡す。
   function execSegment(text, aliasDepth, onDone) {
-    // リダイレクト（v1.9.1.0）：<コマンド> > <ファイル> で通常出力を
-    // 仮想ファイルに書く（上書き）。案内（dim）は画面に出て書かれない。
-    // >>（追記）はまだで、案内を出す。ファイル名は英数と ._- だけ。
-    if (text.indexOf('>>') !== -1) {
-      print('>>（追記）はまだ使えない。> で上書きしてね', 'dim');
+    // リダイレクト（v1.9.1.0、>> は v1.9.2.0）：<コマンド> > <ファイル> で
+    // 通常出力を仮想ファイルに書く（> は上書き、>> は末尾に追記。
+    // 無いファイルへの >> は新規作成）。案内（dim）は画面に出て書かれない。
+    // ファイル名は英数と ._- だけ。>>> は使えない。
+    if (text.indexOf('>>>') !== -1) {
+      print('>>> は使えない。>（上書き）か >>（追記）にしてね', 'dim');
       onDone(false);
       return;
     }
-    var redir = text.match(/^(.+?)\s*>\s*(\S+)$/);
+    var redir = text.match(/^(.+?)\s*(>>|>)\s*(\S+)$/);
     if (redir && redir[1].indexOf('>') === -1) {
-      var fname = redir[2];
+      var fname = redir[3];
+      var append = redir[2] === '>>';
       if (!/^[A-Za-z0-9._-]+$/.test(fname) || fname === '.' || fname === '..') {
         print('そのファイル名は使えない: ' + fname + '（英数と ._- だけ）', 'dim');
         onDone(false);
@@ -2058,12 +2060,15 @@
       execSegment(redir[1].trim(), aliasDepth, function (ok) {
         var content = capture.length ? capture.join('\n') + '\n' : '';
         capture = prevCapture;
+        var vfiles = loadVFiles();
+        if (append && Object.prototype.hasOwnProperty.call(vfiles, fname)) {
+          content = vfiles[fname] + content;
+        }
         if (content.length > 100000) {
           print('大きすぎて書けない: ' + fname, 'dim');
           onDone(false);
           return;
         }
-        var vfiles = loadVFiles();
         vfiles[fname] = content;
         try {
           localStorage.setItem('kinako-vfiles', JSON.stringify(vfiles));
