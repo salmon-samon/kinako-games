@@ -1076,6 +1076,13 @@
       var list = SITE_TREE[path];
       if (!list) { print('その場所はない: ' + (args[0] || '') + ' — ls / ls works / ls packs/terminal', 'dim'); return; }
       list.forEach(function (name) { print('  ' + name); });
+      // 仮想ファイル（v1.9.3.0）：トップの ls にだけ、実ファイルと
+      // 区別できるよう（仮想）を付けて並べる。
+      if (path === '') {
+        Object.keys(loadVFiles()).sort().forEach(function (name) {
+          print('  ' + name + '（仮想）');
+        });
+      }
     },
     // cat: ファイルの中身を出す（本物のシェルと同じ書き方）。場所は今いる場所からの
     // 相対パスで、/ で始まればトップから。読めるのは ls に出るサイト内のファイルだけ。

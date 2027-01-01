@@ -974,6 +974,13 @@ try {
   check('terminal: >> でも使えないファイル名は案内', outText().includes('そのファイル名は使えない'), outText());
   tin.value = 'echo x > ../evil.txt'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
   check('terminal: 使えないファイル名は案内', outText().includes('そのファイル名は使えない'), outText());
+  // ls に仮想ファイルが出る
+  before = tout.children.length;
+  tin.value = 'ls'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: ls に仮想ファイルが（仮想）付きで出る', newOut(before).includes('  memo.txt（仮想）') && newOut(before).includes('  nums.txt（仮想）'), JSON.stringify(newOut(before)));
+  before = tout.children.length;
+  tin.value = 'ls works'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: ls works には仮想ファイルが出ない', !newOut(before).includes('（仮想）'), JSON.stringify(newOut(before)));
   // cksum: チェックサムとバイト数（値は本物の cksum と同じ）
   tin.value = 'help'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
   check('terminal: help に cksum がある', outText().includes('cksum [<ファイル>]'), outText());
