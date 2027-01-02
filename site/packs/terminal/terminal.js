@@ -22,6 +22,18 @@
   var histIdx = -1;
   // いまいる場所（site/ からの相対パス。トップは ''）。cd で動く。ls はここが基準。
   var cwd = '';
+  // 入力リダイレクト（v1.9.6.0）：<コマンド> < <ファイル> で仮想ファイルの
+  // 中身を標準入力に流す。パイプと組み合わせたら < が優先される
+  // （本物のシェルと同じ）。無い仮想ファイルは案内を出して実行しない。
+  function parseInputRedirect(text) {
+    var m = text.match(/^(.+?)\s*<\s*(\S+)$/);
+    if (!m || m[1].indexOf('<') !== -1) return null;
+    return { text: m[1].trim(), file: m[2] };
+  }
+  function inputRedirectContent(file) {
+    var vfiles = loadVFiles();
+    return Object.prototype.hasOwnProperty.call(vfiles, file) ? vfiles[file] : null;
+  }
   // パイプ（v1.8.0.0）：実行中だけ、通常の出力を画面に出さずここにためて
   // 次のコマンドに渡す。案内（dim）は本物のシェルの標準エラーと同じく画面に出す。
   var capture = null;
@@ -143,6 +155,7 @@
     { keys: ['tr'], line: '  tr [-ds] <文字> [<文字>] <ファイル>  文字を置き換える／消す／重なりを1つにする（tr a-z A-Z notes.md）' },
     { keys: ['|', 'パイプ'], line: '  <コマンド> | <コマンド>  パイプ：左の出力を右に渡す（例: sort notes.md | uniq）' },
     { keys: ['>', '>>', 'リダイレクト'], line: '  <コマンド> > <ファイル>  リダイレクト：出力を仮想ファイルに書く（>> は末尾に追記。echo hello > memo.txt、cat memo.txt で読める。開き直しても残る）' },
+    { keys: ['<', '入力リダイレクト'], line: '  <コマンド> < <ファイル>  入力リダイレクト：仮想ファイルの中身を入力に流す（sort < nums.txt、sort < a.txt > b.txt も可）' },
     { keys: [';', '&&', '||', '連結'], line: '  <コマンド> ; <コマンド> / <コマンド> && <コマンド> / <コマンド> || <コマンド>  連結：順に実行／前が成功したときだけ／前が失敗したときだけ次を実行' },
     { keys: ['キー', '行編集'], line: '  Tab 補完 / ↑↓ 履歴 / Ctrl+A 先頭へ / Ctrl+E 末尾へ / Ctrl+K カーソルから末尾まで消す / Ctrl+U 先頭からカーソルまで消す / Ctrl+W 前の単語を消す / Ctrl+L 画面クリア / Ctrl+R 履歴をさかのぼって検索（もう一度で古い方へ・Esc で取り消し） / Ctrl+C 入力中の行を取り消す / Alt+. 直前の引数を呼び出す（もう一度でその前の引数） / Alt+B/F 単語の前後へ / Alt+Backspace 前の単語を消す' },
     { keys: ['open'], line: '  open <ページ>   ページを開く (top/about/works/log/notes/settings/terminal/chess/mizuatsume/glass-break/drops/glass-defense)' },
@@ -1985,6 +1998,20 @@
     });
     stages = expanded;
     if (stages.some(function (s) { return !s; })) { print(usage, 'dim'); if (onDone) onDone(false); return; }
+    var stageStdin = stages.map(function () { return undefined; });
+    for (var si = 0; si < stages.length; si++) {
+      var inRedir = parseInputRedirect(stages[si]);
+      if (inRedir) {
+        var content = inputRedirectContent(inRedir.file);
+        if (content === null) {
+          print('その仮想ファイルはない: ' + inRedir.file + ' — ls で確かめて', 'dim');
+          if (onDone) onDone(false);
+          return;
+        }
+        stages[si] = inRedir.text;
+        stageStdin[si] = content;
+      }
+    }
     var forbidden = { cd: 1, open: 1, exit: 1, clear: 1, alias: 1, unalias: 1, tab: 1, drop: 1, theme: 1 };
     for (var i = 0; i < stages.length; i++) {
       var cmd = stages[i].split(/\s+/)[0].toLowerCase();
@@ -1997,7 +2024,9 @@
     var stdin = null;
     var idx = 0;
     function next() {
+      var stageIdx = idx;
       var stage = stages[idx++];
+      if (stageStdin[stageIdx] !== undefined) stdin = stageStdin[stageIdx];
       var parts = stage.split(/\s+/);
       var cmd = parts[0].toLowerCase();
       var args = parts.slice(1);
@@ -2064,7 +2093,7 @@
     return segments;
   }
   // 連結の1区画（パイプを含むこともある）を実行し、成否を onDone に渡す。
-  function execSegment(text, aliasDepth, onDone) {
+  function execSegment(text, aliasDepth, onDone, stdinOverride) {
     // リダイレクト（v1.9.1.0、>> は v1.9.2.0）：<コマンド> > <ファイル> で
     // 通常出力を仮想ファイルに書く（> は上書き、>> は末尾に追記。
     // 無いファイルへの >> は新規作成）。案内（dim）は画面に出て書かれない。
@@ -2106,7 +2135,18 @@
           return;
         }
         onDone(ok);
-      });
+      }, stdinOverride);
+      return;
+    }
+    var inRedir = text.indexOf('|') === -1 ? parseInputRedirect(text) : null; // パイプ内は段ごとに解釈
+    if (inRedir) {
+      var inContent = inputRedirectContent(inRedir.file);
+      if (inContent === null) {
+        print('その仮想ファイルはない: ' + inRedir.file + ' — ls で確かめて', 'dim');
+        onDone(false);
+        return;
+      }
+      execSegment(inRedir.text, aliasDepth, onDone, inContent);
       return;
     }
     var parts = text.split(/\s+/);
@@ -2132,7 +2172,7 @@
       onDone(false);
       return;
     }
-    var pending = dispatch(cmd, args, null, function () { onDone(!cmdFailed); });
+    var pending = dispatch(cmd, args, stdinOverride !== undefined ? stdinOverride : null, function () { onDone(!cmdFailed); });
     if (!pending) onDone(!cmdFailed);
   }
   // 連結を含む行を実行する（プロンプト表示と履歴は付けない。エイリアスの
@@ -2181,7 +2221,7 @@
       return;
     }
     // リダイレクト。execSegment 側で > を解釈する。
-    if (cmd !== 'alias' && line.indexOf('>') !== -1) { execLineInternal(line, 0, null); return; }
+    if (cmd !== 'alias' && (line.indexOf('>') !== -1 || line.indexOf('<') !== -1)) { execLineInternal(line, 0, null); return; }
     // パイプ。
     if (cmd !== 'alias' && line.indexOf('|') !== -1) { runPipeline(line, null); return; }
     if (cmd === 'echo') { print(args.join(' ')); return; }

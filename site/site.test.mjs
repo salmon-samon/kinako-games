@@ -1004,6 +1004,21 @@ try {
   tin.value = 'cd num'; tin.selectionStart = tin.value.length; tin.fire('keydown', { key: 'Tab', preventDefault() {} });
   check('terminal: cd では仮想ファイルが補完されない', tin.value === 'cd num', JSON.stringify(tin.value));
   tin.selectionStart = undefined; // スタブのカーソル位置を戻す
+  // 入力リダイレクト <（nums.txt は 3,2,1,2,1）
+  tin.value = 'help <'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: help < に入力リダイレクトの説明がある', outText().includes('入力リダイレクト：仮想ファイルの中身を入力に流す'), outText());
+  before = tout.children.length;
+  tin.value = 'sort < nums.txt'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: sort < nums.txt で並び替わる', newOut(before).split('\n').slice(1).join('\n') === '1\n1\n2\n2\n3', JSON.stringify(newOut(before)));
+  tin.value = 'sort < nums.txt > sorted.txt'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  before = tout.children.length;
+  tin.value = 'cat sorted.txt'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: sort < a.txt > b.txt が組み合わせられる', newOut(before).split('\n').slice(1).join('\n') === '1\n1\n2\n2\n3\n', JSON.stringify(newOut(before)));
+  before = tout.children.length;
+  tin.value = 'seq 9 | sort < nums.txt'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: パイプと < では < が優先される', newOut(before).split('\n').slice(1).join('\n') === '1\n1\n2\n2\n3', JSON.stringify(newOut(before)));
+  tin.value = 'sort < nai.txt'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: 無い仮想ファイルの < は案内', outText().includes('その仮想ファイルはない: nai.txt'), outText());
   // cksum: チェックサムとバイト数（値は本物の cksum と同じ）
   tin.value = 'help'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
   check('terminal: help に cksum がある', outText().includes('cksum [<ファイル>]'), outText());
