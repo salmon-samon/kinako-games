@@ -121,6 +121,7 @@
     { keys: ['cd'], line: '  cd <場所>      場所を移動する（cd / cd works / cd ..）' },
     { keys: ['pwd'], line: '  pwd           いまいる場所' },
     { keys: ['ls'], line: '  ls [場所]       サイトの中身を一覧する（場所を付けないと今いる場所）' },
+    { keys: ['rm'], line: '  rm <ファイル>...  仮想ファイルを消す（rm memo.txt。サイトの実ファイルは消せない）' },
     { keys: ['cat'], line: '  cat <ファイル>  ファイルの中身を出す（cat notes.md）' },
     { keys: ['grep'], line: '  grep <文字> <ファイル>  ファイルの中からその文字を含む行を出す（grep しずく notes.md）' },
     { keys: ['head'], line: '  head [-n <行数>] <ファイル>  ファイルの最初の数行を出す（head notes.md）' },
@@ -1082,6 +1083,26 @@
         Object.keys(loadVFiles()).sort().forEach(function (name) {
           print('  ' + name + '（仮想）');
         });
+      }
+    },
+    // rm: 仮想ファイルを消す（v1.9.4.0）。サイトの実ファイルは消せない。
+    rm: function (args) {
+      if (!args.length) { print('使い方: rm <ファイル>...（例: rm memo.txt）', 'dim'); return false; }
+      var vfiles = loadVFiles();
+      var changed = false;
+      args.forEach(function (name) {
+        if (Object.prototype.hasOwnProperty.call(vfiles, name)) {
+          delete vfiles[name];
+          changed = true;
+        } else if (isSiteFile(resolvePath(name))) {
+          print('サイトの実ファイルは消せない: ' + name, 'dim');
+        } else {
+          print('そのファイルはない: ' + name + ' — ls で確かめて', 'dim');
+        }
+      });
+      if (changed) {
+        try { localStorage.setItem('kinako-vfiles', JSON.stringify(vfiles)); }
+        catch (e) { print('保存できなかった', 'dim'); return false; }
       }
     },
     // cat: ファイルの中身を出す（本物のシェルと同じ書き方）。場所は今いる場所からの

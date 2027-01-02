@@ -981,6 +981,21 @@ try {
   before = tout.children.length;
   tin.value = 'ls works'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
   check('terminal: ls works には仮想ファイルが出ない', !newOut(before).includes('（仮想）'), JSON.stringify(newOut(before)));
+  // rm で仮想ファイルを消す
+  tin.value = 'help rm'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: help rm に説明がある', outText().includes('rm <ファイル>...  仮想ファイルを消す'), outText());
+  tin.value = 'rm memo.txt'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  before = tout.children.length;
+  tin.value = 'ls'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: rm した仮想ファイルは ls に出ない', !newOut(before).includes('memo.txt（仮想）') && newOut(before).includes('nums.txt（仮想）'), JSON.stringify(newOut(before)));
+  tin.value = 'cat memo.txt'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: rm した仮想ファイルは cat できない', outText().includes('そのファイルはない: memo.txt'), outText());
+  tin.value = 'rm memo.txt'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: 無いファイルの rm は案内', outText().includes('そのファイルはない: memo.txt'), outText());
+  tin.value = 'rm notes.md'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: 実ファイルの rm は消せない案内', outText().includes('サイトの実ファイルは消せない: notes.md'), outText());
+  tin.value = 'rm'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
+  check('terminal: rm は引数なしだと使い方の案内', outText().includes('使い方: rm'), outText());
   // cksum: チェックサムとバイト数（値は本物の cksum と同じ）
   tin.value = 'help'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
   check('terminal: help に cksum がある', outText().includes('cksum [<ファイル>]'), outText());
