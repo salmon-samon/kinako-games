@@ -2338,6 +2338,12 @@
       return e.indexOf(base) === 0 && (cmd !== 'cd' || e[e.length - 1] === '/');
     }).map(function (e) { return dirPart + e; });
     if (cmd === 'cd' && !dirPart && word && '..'.indexOf(word) === 0) cands.push('..');
+    // 仮想ファイル（v1.9.5.0）：cat / rm などの引数位置で候補に混ぜる。
+    if (cmd !== 'cd' && !dirPart) {
+      Object.keys(loadVFiles()).forEach(function (name) {
+        if (name.indexOf(base) === 0 && cands.indexOf(name) === -1) cands.push(name);
+      });
+    }
     return cands.sort();
   }
   function complete() {

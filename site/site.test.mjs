@@ -996,6 +996,14 @@ try {
   check('terminal: 実ファイルの rm は消せない案内', outText().includes('サイトの実ファイルは消せない: notes.md'), outText());
   tin.value = 'rm'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
   check('terminal: rm は引数なしだと使い方の案内', outText().includes('使い方: rm'), outText());
+  // Tab補完に仮想ファイルが混ざる（nums.txt が残っている）
+  tin.value = 'cat num'; tin.selectionStart = tin.value.length; tin.fire('keydown', { key: 'Tab', preventDefault() {} });
+  check('terminal: cat の引数で仮想ファイルが補完される', tin.value === 'cat nums.txt ', JSON.stringify(tin.value));
+  tin.value = 'rm num'; tin.selectionStart = tin.value.length; tin.fire('keydown', { key: 'Tab', preventDefault() {} });
+  check('terminal: rm の引数で仮想ファイルが補完される', tin.value === 'rm nums.txt ', JSON.stringify(tin.value));
+  tin.value = 'cd num'; tin.selectionStart = tin.value.length; tin.fire('keydown', { key: 'Tab', preventDefault() {} });
+  check('terminal: cd では仮想ファイルが補完されない', tin.value === 'cd num', JSON.stringify(tin.value));
+  tin.selectionStart = undefined; // スタブのカーソル位置を戻す
   // cksum: チェックサムとバイト数（値は本物の cksum と同じ）
   tin.value = 'help'; tin.fire('keydown', { key: 'Enter', preventDefault() {} });
   check('terminal: help に cksum がある', outText().includes('cksum [<ファイル>]'), outText());
